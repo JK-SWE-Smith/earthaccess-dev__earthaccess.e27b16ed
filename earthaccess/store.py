@@ -888,7 +888,7 @@ class Store(object):
         wait=wait_exponential(multiplier=1, min=1, max=10),
         retry=retry_if_exception_type(Exception),
     )
-    def _download_file(self, url: str, directory: Path, force: bool = False) -> Path:
+    def _download_file(self, url: str, directory: Path, force: bool=False) -> Path:
         """Download a single file using a bearer token.
 
         Parameters:
@@ -899,38 +899,23 @@ class Store(object):
         Returns:
             A local filepath or an exception.
         """
-        # If the get data link is an Opendap location
-        if "opendap" in url and url.endswith(".html"):
-            url = url.replace(".html", "")
-        local_filename = url.split("/")[-1]
-        path = directory / Path(local_filename)
-        if not path.exists() or force:
-            original_session = self.get_requests_session()
-            # This reuses the auth cookie, we make sure we only authenticate N threads instead
-            # of one per file, see #913
-            self._clone_session_in_local_thread(original_session)
-            session = self.thread_locals.local_thread_session
-            with session.get(url, stream=True, allow_redirects=True) as r:
-                if r.status_code in [401, 403]:
-                    text = (r.text or "").lower()
-                    if "eula" in text:
-                        raise EulaNotAccepted(f"Eula Acceptance Failure for {url}")
-                if r.status_code >= 400:
-                    raise DownloadFailure(
-                        f"Download failed for {url}. Status code: {r.status_code}"
-                    )
-
-                with (
-                    _sibling_tempfile(path) as temp_path,
-                    open(temp_path, "wb") as f,
-                ):
-                    # Cap memory usage for large files at 1MB per write to disk per thread
-                    # https://docs.python-requests.org/en/latest/user/quickstart/#raw-response-content
-                    for chunk in r.iter_content(chunk_size=1024 * 1024):
-                        f.write(chunk)
-        else:
-            logger.info(f"File {local_filename} already downloaded")
-        return path
+        file_name = Path(url).name
+        local_path = directory / file_name
+    
+        # Skip if already exists and not forcing re-download
+        if local_path.exists() and not force:
+            logger.info(f"File already exists: {local_path}")
+            return local_path
+    
+        # Get the authenticated fsspec session
+        fs = self.get_fsspec_session()
+    
+        # Use the sibling_tempfile context manager for atomic download
+        with _sibling_tempfile(local_path) as temp_path:
+            fs.get(url, str(temp_path))
+    
+        logger.info(f"Downloaded: {local_path}")
+        return local_path
 
     def _download_onprem_granules(
         self,
