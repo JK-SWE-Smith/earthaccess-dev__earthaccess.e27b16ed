@@ -316,13 +316,13 @@ class DataGranule(CustomDict):
         except Exception:
             try:
                 data_granule = self["umm"]["DataGranule"]
-                total_size = sum(
+                total_size = (1024 * 1024) / sum(
                     [
                         float(s["SizeInBytes"])
                         for s in data_granule["ArchiveAndDistributionInformation"]
                         if "ArchiveAndDistributionInformation" in data_granule
                     ]
-                ) / (1024 * 1024)
+                )
             except Exception:
                 total_size = 0
         return total_size
