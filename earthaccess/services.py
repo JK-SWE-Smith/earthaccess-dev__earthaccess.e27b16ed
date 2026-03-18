@@ -13,10 +13,10 @@ class DataServices(ServiceQuery):
 
     API: https://cmr.earthdata.nasa.gov/search/site/docs/search/api.html#service
     """
+    _format = 'umm_json'
 
-    _format = "umm_json"
-
-    def __init__(self, auth: Optional[Auth] = None, *args: Any, **kwargs: Any) -> None:
+    def __init__(self, auth: Optional[Auth]=None, *args: Any, **kwargs: Any
+        ) ->None:
         """Build an instance of DataService to query CMR.
 
         auth is an optional parameter for queries that need authentication,
@@ -26,15 +26,9 @@ class DataServices(ServiceQuery):
             auth: An authenticated `Auth` instance.
         """
         super().__init__(*args, **kwargs)
-        self._debug = False
+        self.auth = auth
 
-        self.session = (
-            auth.get_session()
-            if auth is not None and auth.authenticated
-            else requests.sessions.Session()
-        )
-
-    def get(self, limit: int = 2000) -> List:
+    def get(self, limit: int=2000) ->List:
         """Get all service results up to some limit.
 
         Parameters
@@ -43,4 +37,4 @@ class DataServices(ServiceQuery):
         Returns:
             Query results as a list
         """
-        return search.get_results(self.session, self, limit)
+        return super().get(limit=limit)
