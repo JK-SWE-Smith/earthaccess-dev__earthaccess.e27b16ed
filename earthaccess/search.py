@@ -429,12 +429,6 @@ class DataGranules(GranuleQuery):
     def __init__(self, auth: Optional[Auth] = None, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
 
-        self.session = (
-            auth.get_session()
-            if auth and auth.authenticated
-            else requests.sessions.Session()
-        )
-
         if auth:
             self.mode(auth.system.cmr_base_url)
 
