@@ -374,14 +374,31 @@ class Auth(object):
 
         return True
 
-    def _get_cloud_auth_url(
-        self, daac_shortname: Optional[str] = "", provider: Optional[str] = ""
-    ) -> str:
-        for daac in DAACS:
-            if (
-                daac_shortname == daac["short-name"]
-                or provider in daac["cloud-providers"]
-                and len(daac["s3-credentials"]) > 0
-            ):
-                return str(daac["s3-credentials"])
+    def _get_cloud_auth_url(self, daac_shortname: Optional[str]='', provider:
+        Optional[str]='') ->str:
+        """Returns the URL for S3 credentials for a given DAAC and/or provider.
+    
+        Parameters:
+            daac_shortname: The short name of a NASA DAAC (e.g., NSIDC, PODAAC).
+            provider: A valid cloud provider code.
+    
+        Returns:
+            The URL for S3 credentials, or an empty string if not available.
+        """
+        if not daac_shortname and not provider:
+            return ""
+    
+        # Look up the DAAC from the DAACS dictionary using the shortname
+        if daac_shortname and daac_shortname in DAACS:
+            daac_info = DAACS[daac_shortname]
+            if "s3_credentials" in daac_info:
+                return daac_info["s3_credentials"]
+    
+        # If provider is provided but daac_shortname is not, try to find the DAAC by provider
+        if provider and not daac_shortname:
+            for daac_name, daac_info in DAACS.items():
+                if "provider" in daac_info and daac_info["provider"] == provider:
+                    if "s3_credentials" in daac_info:
+                        return daac_info["s3_credentials"]
+    
         return ""
