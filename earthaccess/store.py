@@ -961,8 +961,6 @@ class Store(object):
             )
         directory.mkdir(parents=True, exist_ok=True)
 
-        arguments = [(url, directory, force) for url in urls]
-
         pqdm_kwargs = {
             "exception_behaviour": "immediate",
             "disable": True,
