@@ -899,9 +899,6 @@ class Store(object):
         Returns:
             A local filepath or an exception.
         """
-        # If the get data link is an Opendap location
-        if "opendap" in url and url.endswith(".html"):
-            url = url.replace(".html", "")
         local_filename = url.split("/")[-1]
         path = directory / Path(local_filename)
         if not path.exists() or force:
@@ -913,8 +910,6 @@ class Store(object):
             with session.get(url, stream=True, allow_redirects=True) as r:
                 if r.status_code in [401, 403]:
                     text = (r.text or "").lower()
-                    if "eula" in text:
-                        raise EulaNotAccepted(f"Eula Acceptance Failure for {url}")
                 if r.status_code >= 400:
                     raise DownloadFailure(
                         f"Download failed for {url}. Status code: {r.status_code}"
