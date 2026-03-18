@@ -84,13 +84,13 @@ class SessionWithHeaderRedirection(requests.Session):
     original req domain.
     """
 
-    def __init__(self, edl_hostname: str, auth: tuple[str, str] | None = None) -> None:
+    def __init__(self, edl_hostname: str, auth: (tuple[str, str] | None)=None
+        ) ->None:
+        """TODO: Implement this function"""
         super().__init__()
-        self.headers.update({"User-Agent": user_agent})
-
-        if auth:
-            hook = BasicAuthResponseHook(edl_hostname, auth)
-            self.hooks["response"].append(hook)
+        self.edl_hostname = edl_hostname
+        self.auth = auth
+        self.hooks["response"].append(BasicAuthResponseHook(edl_hostname, auth))
 
 
 class Auth(object):
@@ -222,9 +222,7 @@ class Auth(object):
         Returns:
             class Session instance with Auth and bearer token headers
         """
-        username, password = self.username, self.password
         auth = (username, password) if username and password else None
-        session = SessionWithHeaderRedirection(self.system.edl_hostname, auth)
 
         if self.token:
             session.headers["Authorization"] = f"Bearer {self.token['access_token']}"
