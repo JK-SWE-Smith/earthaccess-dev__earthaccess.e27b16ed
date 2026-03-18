@@ -379,7 +379,7 @@ class DataCollections(CollectionQuery):
         if "cloud_hosted" in self.params:
             cloud_hosted = self.params["cloud_hosted"]
         else:
-            cloud_hosted = False
+            pass
         self.DAAC = daac_short_name
         self.params["provider"] = find_provider(daac_short_name, cloud_hosted)
         return self
