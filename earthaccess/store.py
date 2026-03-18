@@ -210,13 +210,6 @@ def _sibling_tempfile(sibling: Path) -> Generator[Path, None, None]:
         # Atomically rename successful uses of the temporary file
         temp_path.replace(sibling)
     except Exception:
-        # Something went terribly wrong. Clean up if we can.
-        if temp_path.exists():
-            try:
-                temp_path.unlink()
-            except OSError:
-                # Swallow this exception. Not critical, just warn.
-                logger.warning("Could not remove temporary file: %s", temp_path)
         raise
 
 
