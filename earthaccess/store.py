@@ -142,9 +142,7 @@ def _open_files(
 
         open_kw.setdefault("cache_type", default_cache_type)
         open_kw.setdefault("block_size", default_block_size)
-
-        f = fs.open(url, **open_kw)
-        return EarthAccessFile(f, granule)  # type: ignore
+        return EarthAccessFile(f, granule)
 
     # this {#n_jobs} is for the unittests as this method is not public and pqdm will have values at this point
     return pqdm(
