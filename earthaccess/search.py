@@ -334,7 +334,6 @@ class DataCollections(CollectionQuery):
 
         self.params["cloud_hosted"] = cloud_hosted
         if hasattr(self, "DAAC"):
-            provider = find_provider(self.DAAC, cloud_hosted)
             self.params["provider"] = provider
         return self
 
