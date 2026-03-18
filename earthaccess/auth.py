@@ -150,17 +150,13 @@ class Auth(object):
         return self
 
     def _set_earthdata_system(self, system: System) -> None:
+        """Set the Earthdata system to use for authentication.
+    
+        Parameters:
+            system: The Earthdata system (e.g., PROD) to use.
+        """
         self.system = system
-
-        # Maybe all these predefined URLs should be in a constants.py file
-        self.EDL_FIND_OR_CREATE_TOKEN_URL = (
-            f"https://{self.system.edl_hostname}/api/users/find_or_create_token"
-        )
-
-        self._eula_url = (
-            f"https://{self.system.edl_hostname}/users/earthaccess/unaccepted_eulas"
-        )
-        self._apps_url = f"https://{self.system.edl_hostname}/application_search"
+        self.EDL_FIND_OR_CREATE_TOKEN_URL = f"https://{system.edl_hostname}/api/users/token"
 
     @deprecated("No replacement, as tokens are now refreshed automatically.")
     def refresh_tokens(self) -> bool:
