@@ -35,9 +35,6 @@ def get_results(
     while more_results:
         response = session.get(url, headers=headers, params={"page_size": page_size})
 
-        if cmr_search_after := response.headers.get("cmr-search-after"):
-            headers["cmr-search-after"] = cmr_search_after
-
         try:
             response.raise_for_status()
         except requests.exceptions.HTTPError as ex:
