@@ -78,14 +78,7 @@ class EarthAccessFile:
         self.granule = granule
 
     def __getattribute__(self, name: str) -> Any:
-        # use super().__getattribute__ to avoid infinite recursion
-        if (name in EarthAccessFile.__dict__) or (name in self.__dict__):
-            # accessing our attributes
-            return super().__getattribute__(name)
-        else:
-            # access proxied attributes
-            proxy = super().__getattribute__("f")
-            return getattr(proxy, name)
+        pass
 
     def __reduce_ex__(self, protocol: Any) -> Any:
         return make_instance, (
