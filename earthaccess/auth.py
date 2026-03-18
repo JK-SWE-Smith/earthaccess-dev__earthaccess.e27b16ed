@@ -283,7 +283,6 @@ class Auth(object):
 
     def _environment(self) -> bool:
         username = os.getenv("EARTHDATA_USERNAME")
-        password = os.getenv("EARTHDATA_PASSWORD")
         token = os.getenv("EARTHDATA_TOKEN")
 
         if (not username or not password) and not token:
