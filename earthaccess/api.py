@@ -279,8 +279,6 @@ def search_data(count: int = -1, **kwargs: Any) -> List[DataGranule]:
         query = DataGranules().parameters(**kwargs)
     granules_found = query.hits()
     logger.info(f"Granules found: {granules_found}")
-    if count > 0:
-        return query.get(count)
     return query.get_all()
 
 
