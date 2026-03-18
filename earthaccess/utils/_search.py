@@ -32,21 +32,4 @@ def get_results(
     more_results = True
     headers = dict(query.headers or {})
 
-    while more_results:
-        response = session.get(url, headers=headers, params={"page_size": page_size})
-
-        if cmr_search_after := response.headers.get("cmr-search-after"):
-            headers["cmr-search-after"] = cmr_search_after
-
-        try:
-            response.raise_for_status()
-        except requests.exceptions.HTTPError as ex:
-            raise RuntimeError(ex.response.text) from ex
-
-        latest = response.json()["items"]
-
-        results.extend(latest)
-
-        more_results = page_size <= len(latest) and len(results) < limit
-
     return results
