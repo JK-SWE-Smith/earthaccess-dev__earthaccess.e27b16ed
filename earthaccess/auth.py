@@ -296,33 +296,38 @@ class Auth(object):
         logger.debug("Using environment variables for EDL")
         return self._get_credentials(username, password, token)
 
-    def _get_credentials(
-        self,
-        username: Optional[str],
-        password: Optional[str],
-        user_token: Optional[str],
-    ) -> bool:
-        if user_token is not None:
+    def _get_credentials(self, username: Optional[str], password: Optional[str],
+        user_token: Optional[str]) -> bool:
+        """Authenticate with Earthdata Login using provided credentials.
+    
+        Parameters:
+            username: Earthdata Login username
+            password: Earthdata Login password
+            user_token: Earthdata Login token (alternative to username/password)
+    
+        Returns:
+            True if authentication was successful, False otherwise
+        """
+        # If a user token is provided, use it directly
+        if user_token:
             self.token = {"access_token": user_token}
             self.authenticated = True
-        elif username is not None and password is not None:
+            return True
+    
+        # If username and password are provided, use them to get a token
+        if username and password:
             self.username = username
             self.password = password
-            token_resp = self._find_or_create_token()
-
-            if not (token_resp.ok):  # type: ignore
-                msg = f"Authentication with Earthdata Login failed with:\n{token_resp.text}"
-                logger.error(msg)
-                raise LoginAttemptFailure(msg)
-
-            logger.info("You're now authenticated with NASA Earthdata Login")
-
-            token = token_resp.json()
-            logger.info("Using token with expiration date %s", token["expiration_date"])
-            self.token = token
-            self.authenticated = True
-
-        return self.authenticated
+        
+            # Try to get/create a token
+            response = self._find_or_create_token()
+        
+            if response.status_code == 200:
+                self.token = response.json()
+                self.authenticated = True
+                return True
+    
+        return False
 
     def _find_or_create_token(self) -> requests.Response:
         with self.get_session() as session:
