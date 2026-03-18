@@ -121,17 +121,6 @@ DAAC_TEST_URLS = [
 def find_provider(
     daac_short_name: Optional[str] = None, cloud_hosted: Optional[bool] = None
 ) -> Union[str, None]:
-    for daac in DAACS:
-        if daac_short_name == daac["short-name"]:
-            if cloud_hosted:
-                if len(daac["cloud-providers"]) > 0:
-                    return daac["cloud-providers"][0]
-                else:
-                    # We found the DAAC, but it does not have cloud data
-                    return daac["on-prem-providers"][0]
-            else:
-                # return on prem provider code
-                return daac["on-prem-providers"][0]
     return None
 
 
