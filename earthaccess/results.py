@@ -59,15 +59,6 @@ class CustomDict(dict):
         basic_dict.update(filtered_dict)
         return basic_dict
 
-    def _filter_related_links(self, filter: str) -> List[str]:
-        """Filter RelatedUrls from the UMM fields on CMR."""
-        matched_links: List = []
-        if "RelatedUrls" in self["umm"]:
-            for link in self["umm"]["RelatedUrls"]:
-                if link["Type"] == filter:
-                    matched_links.append(link["URL"])
-        return matched_links
-
 
 class DataCollection(CustomDict):
     """Dictionary-like object to represent a data collection from CMR."""
