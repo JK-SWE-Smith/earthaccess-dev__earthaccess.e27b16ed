@@ -71,45 +71,27 @@ class CustomDict(dict):
 
 class DataCollection(CustomDict):
     """Dictionary-like object to represent a data collection from CMR."""
+    _basic_meta_fields_ = ['concept-id', 'granule-count', 'provider-id']
+    _basic_umm_fields_ = ['ShortName', 'Abstract', 'SpatialExtent',
+        'TemporalExtents', 'DataCenters', 'RelatedUrls',
+        'ArchiveAndDistributionInformation', 'DirectDistributionInformation']
 
-    _basic_meta_fields_ = [
-        "concept-id",
-        "granule-count",
-        "provider-id",
-    ]
-
-    _basic_umm_fields_ = [
-        "ShortName",
-        "Abstract",
-        "SpatialExtent",
-        "TemporalExtents",
-        "DataCenters",
-        "RelatedUrls",
-        "ArchiveAndDistributionInformation",
-        "DirectDistributionInformation",
-    ]
-
-    def summary(self) -> Dict[str, Any]:
+    def summary(self) ->Dict[str, Any]:
         """Summary containing short_name, concept-id, file-type, and cloud-info (if cloud-hosted).
 
         Returns:
             A summary of the collection metadata.
         """
-        # we can print only the concept-id
-
-        summary_dict: Dict[str, Any]
-        summary_dict = {
-            "short-name": self.get_umm("ShortName"),
-            "concept-id": self.concept_id(),
-            "version": self.version(),
+        summary = {
+            "short_name": self["umm"].get("ShortName"),
+            "concept-id": self["meta"].get("concept-id"),
             "file-type": self.data_type(),
-            "get-data": self.get_data(),
         }
-        if "Region" in self.s3_bucket():
-            summary_dict["cloud-info"] = self.s3_bucket()
-        return summary_dict
+        if self.cloud_hosted:
+            summary["cloud-info"] = self.s3_bucket()
+        return summary
 
-    def get_umm(self, umm_field: str) -> Union[str, Dict[str, Any]]:
+    def get_umm(self, umm_field: str) ->Union[str, Dict[str, Any]]:
         """Placeholder.
 
         Parameters:
@@ -118,20 +100,23 @@ class DataCollection(CustomDict):
         Returns:
             The value of a given field inside the UMM (Unified Metadata Model).
         """
-        return self["umm"].get(umm_field, "")
+        return self["umm"].get(umm_field)
 
-    def doi(self) -> str | None:
+    def doi(self) ->(str | None):
         """Retrieve the Digital Object Identifier (DOI) for this collection.
 
         Returns:
             This collection's DOI information, or `None`, if it has none.
         """
-        doi = self["umm"].get("DOI", {})
-        if isinstance(doi, dict):
-            return doi.get("DOI", None)
-        return None
+        doi_info = self["umm"].get("DOI")
+        if doi_info is None:
+            return None
+        # DOI can be a string or a dict with "DOI" key
+        if isinstance(doi_info, str):
+            return doi_info
+        return doi_info.get("DOI")
 
-    def citation(self, *, format: str, language: str) -> str | None:
+    def citation(self, *, format: str, language: str) ->(str | None):
         """Fetch a formatted citation for this collection using its DOI.
 
         Parameters:
@@ -146,33 +131,32 @@ class DataCollection(CustomDict):
         Raises:
              requests.RequestException: if fetching citation information from citations.doi.org failed.
         """
-        return (
-            None
-            if not (doi := self.doi())
-            else _citation(doi=doi, format=format, language=language)
-        )
+        doi = self.doi()
+        if doi is None:
+            return None
+        return _citation(doi=doi, format=format, language=language)
 
-    def concept_id(self) -> str:
+    def concept_id(self) ->str:
         """Placeholder.
 
         Returns:
             A collection's `concept_id`.This id is the most relevant search field on granule queries.
         """
-        return self["meta"]["concept-id"]
+        return self["meta"].get("concept-id", "")
 
-    def data_type(self) -> str:
+    def data_type(self) ->str:
         """Placeholder.
 
         Returns:
             The collection data type, i.e. HDF5, CSV etc., if available.
         """
-        return str(
-            self["umm"]
-            .get("ArchiveAndDistributionInformation", {})
-            .get("FileDistributionInformation", "")
-        )
+        if "ArchiveAndDistributionInformation" in self["umm"]:
+            archive_info = self["umm"]["ArchiveAndDistributionInformation"]
+            if isinstance(archive_info, list) and len(archive_info) > 0:
+                return archive_info[0].get("FileType", "")
+        return ""
 
-    def version(self) -> str:
+    def version(self) ->str:
         """Placeholder.
 
         Returns:
@@ -180,7 +164,7 @@ class DataCollection(CustomDict):
         """
         return self["umm"].get("Version", "")
 
-    def abstract(self) -> str:
+    def abstract(self) ->str:
         """Placeholder.
 
         Returns:
@@ -188,16 +172,18 @@ class DataCollection(CustomDict):
         """
         return self["umm"].get("Abstract", "")
 
-    def landing_page(self) -> str:
+    def landing_page(self) ->str:
         """Placeholder.
 
         Returns:
             The first landing page for the collection (can be many), if available.
         """
-        links = self._filter_related_links("LANDING PAGE")
-        return links[0] if len(links) > 0 else ""
+        landing_pages = self._filter_related_links("LANDING PAGE")
+        if landing_pages:
+            return landing_pages[0]
+        return ""
 
-    def get_data(self) -> List[str]:
+    def get_data(self) ->List[str]:
         """Placeholder.
 
         Returns:
@@ -205,7 +191,7 @@ class DataCollection(CustomDict):
         """
         return self._filter_related_links("GET DATA")
 
-    def s3_bucket(self) -> Dict[str, Any]:
+    def s3_bucket(self) ->Dict[str, Any]:
         """Placeholder.
 
         Returns:
@@ -213,19 +199,15 @@ class DataCollection(CustomDict):
         """
         return self["umm"].get("DirectDistributionInformation", {})
 
-    def services(self) -> Dict[Any, List[Dict[str, Any]]]:
+    def services(self) ->Dict[Any, List[Dict[str, Any]]]:
         """Return list of services available for this collection."""
-        services = self.get("meta", {}).get("associations", {}).get("services", [])
-        queries = (
-            DataServices(auth=earthaccess.__auth__).parameters(concept_id=service)
-            for service in services
-        )
+        return DataServices().get_services(collection_id=self.concept_id())
 
-        return {service: query.get_all() for service, query in zip(services, queries)}
-
-    def __repr__(self) -> str:
-        return json.dumps(
-            self.render_dict, sort_keys=False, indent=2, separators=(",", ": ")
+    def __repr__(self) ->str:
+        """TODO: Implement this function"""
+        return (
+            f"<DataCollection> {self['umm'].get('ShortName', 'Unknown')} "
+            f"({self['meta'].get('concept-id', 'Unknown')})"
         )
 
 
