@@ -468,7 +468,7 @@ class DataGranules(GranuleQuery):
         return int(response.headers["CMR-Hits"])
 
     @override
-    def get(self, limit: int = 2000) -> List[DataGranule]:
+    def get(self, limit: int=2000) ->List[DataGranule]:
         """Get all the collections (datasets) that match with our current parameters
         up to some limit, even if spanning multiple pages.
 
@@ -487,10 +487,10 @@ class DataGranules(GranuleQuery):
         Raises:
             RuntimeError: The CMR query failed.
         """
-        response = get_results(self.session, self, limit)
-        cloud = len(response) > 0 and self._is_cloud_hosted(response[0])
-
-        return [DataGranule(granule, cloud_hosted=cloud) for granule in response]
+        return [
+            DataGranule(granule)
+            for granule in get_results(self.session, self, limit)
+        ]
 
     @override
     def parameters(self, **kwargs: Any) -> Self:
