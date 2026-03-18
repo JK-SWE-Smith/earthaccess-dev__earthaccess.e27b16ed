@@ -312,7 +312,7 @@ class DataCollections(CollectionQuery):
 
         return self
 
-    def cloud_hosted(self, cloud_hosted: bool = True) -> Self:
+    def cloud_hosted(self, cloud_hosted: bool=True) ->Self:
         """Only match granules that are hosted in the cloud. This is valid for public
         collections.
 
@@ -333,9 +333,6 @@ class DataCollections(CollectionQuery):
             raise TypeError("cloud_hosted must be of type bool")
 
         self.params["cloud_hosted"] = cloud_hosted
-        if hasattr(self, "DAAC"):
-            provider = find_provider(self.DAAC, cloud_hosted)
-            self.params["provider"] = provider
         return self
 
     @override
