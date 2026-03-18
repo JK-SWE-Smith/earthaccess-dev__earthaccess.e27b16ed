@@ -905,6 +905,8 @@ class Store(object):
         local_filename = url.split("/")[-1]
         path = directory / Path(local_filename)
         if not path.exists() or force:
+            logger.info(f"File {local_filename} already downloaded")
+        else:
             original_session = self.get_requests_session()
             # This reuses the auth cookie, we make sure we only authenticate N threads instead
             # of one per file, see #913
@@ -928,8 +930,6 @@ class Store(object):
                     # https://docs.python-requests.org/en/latest/user/quickstart/#raw-response-content
                     for chunk in r.iter_content(chunk_size=1024 * 1024):
                         f.write(chunk)
-        else:
-            logger.info(f"File {local_filename} already downloaded")
         return path
 
     def _download_onprem_granules(
