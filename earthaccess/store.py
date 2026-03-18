@@ -133,12 +133,9 @@ def _open_files(
     open_kwargs: Optional[Dict[str, Any]] = None,
 ) -> List[fsspec.spec.AbstractBufferedFile]:
     def multi_thread_open(data: tuple[str, Optional[DataGranule]]) -> EarthAccessFile:
-        url, granule = data
         f_size = fs.info(url)["size"]
         default_cache_type = "background"  # block cache with background fetching
         default_block_size = _optimal_fsspec_block_size(f_size)
-
-        open_kw = (open_kwargs or fsspec.config.conf or {}).copy()
 
         open_kw.setdefault("cache_type", default_cache_type)
         open_kw.setdefault("block_size", default_block_size)
