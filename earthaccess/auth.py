@@ -48,35 +48,39 @@ def netrc_path() -> Path:
 
 
 class BasicAuthResponseHook:
+
     def __init__(self, hostname: str, auth: tuple[str, str]) -> None:
+        """Initialize the hook with hostname and auth credentials.
+        
+        Args:
+            hostname: The EDL hostname to re-add auth for.
+            auth: A tuple of (username, password).
+        """
         self.hostname = hostname
         self.auth = auth
 
     def __call__(self, r: requests.Response, **kwargs: Any) -> requests.Response:
-        from http.cookiejar import CookieJar
-
-        # If the response's URL is not for the EDL system we're authenticating
-        # against, then simply return the response unchanged.  Otherwise, we'll
-        # prepare a new request below with the user's EDL credentials.
-        if urlparse(r.url).hostname != self.hostname:
-            return r
-
-        # Consume content and release the original connection to allow our new
-        # request to reuse the same one.
-        r.content
-        r.close()
-
-        prepared_request = r.request.copy()
-        cookies: CookieJar = prepared_request._cookies  # type: ignore
-        requests.cookies.extract_cookies_to_jar(cookies, r.request, r.raw)
-        prepared_request.prepare_cookies(cookies)
-        prepared_request.prepare_auth(self.auth)
-
-        new_r = r.connection.send(prepared_request, **kwargs)
-        new_r.history.append(r)
-        new_r.request = prepared_request
-
-        return new_r
+        """Re-add auth header if redirect is back to the original hostname.
+        
+        Requests removes auth headers when redirecting to a different domain.
+        This hook re-injects the Authorization header when redirecting back
+        to the original hostname.
+        
+        Args:
+            r: The response object.
+            **kwargs: Additional arguments passed by requests.
+            
+        Returns:
+            The response object, potentially with auth header added.
+        """
+        # Check if there's a redirect (response has a Location header)
+        if r.is_redirect and "Location" in r.headers:
+            parsed_location = urlparse(r.headers["Location"])
+            # If redirect is back to the original hostname, re-add auth
+            if parsed_location.netloc == self.hostname:
+                r.request.headers["Authorization"] = requests.auth.HTTPBasicAuth(*self.auth)
+        
+        return r
 
 
 class SessionWithHeaderRedirection(requests.Session):
