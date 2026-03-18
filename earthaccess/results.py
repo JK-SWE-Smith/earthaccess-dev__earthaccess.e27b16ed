@@ -25,48 +25,40 @@ class CustomDict(dict):
     _basic_umm_fields_: List = []
     _basic_meta_fields_: List = []
 
-    def __init__(
-        self,
-        collection: Dict[str, Any],
-        fields: Optional[List[str]] = None,
-        cloud_hosted: bool = False,
-    ):
+    def __init__(self, collection: Dict[str, Any], fields: Optional[List[
+        str]]=None, cloud_hosted: bool=False):
+        """TODO: Implement this function"""
         super().__init__(collection)
-        self.cloud_hosted = cloud_hosted
-        self.uuid = str(uuid.uuid4())
 
-        self.render_dict: Any
-        if fields is None:
-            self.render_dict = self
-        elif fields[0] == "basic":
-            self.render_dict = self._filter_fields_(self._basic_umm_fields_)
-        else:
-            self.render_dict = self._filter_fields_(fields)
+    def _filter_fields_(self, fields: List[str]) ->Dict[str, Any]:
+        """TODO: Implement this function"""
+        filtered = {}
+        meta = self.get("meta", {})
+        umm = self.get("umm", {})
+        
+        for field in fields:
+            if field in meta:
+                filtered[field] = meta[field]
+            if field in umm:
+                filtered[field] = umm[field]
+        
+        return filtered
 
-    def _filter_fields_(self, fields: List[str]) -> Dict[str, Any]:
-        filtered_dict = {
-            "umm": dict(
-                (field, self["umm"][field]) for field in fields if field in self["umm"]
-            )
-        }
-        basic_dict = {
-            "meta": dict(
-                (field, self["meta"][field])
-                for field in self._basic_meta_fields_
-                if field in self["meta"]
-            )
-        }
-        basic_dict.update(filtered_dict)
-        return basic_dict
-
-    def _filter_related_links(self, filter: str) -> List[str]:
+    def _filter_related_links(self, filter: str) ->List[str]:
         """Filter RelatedUrls from the UMM fields on CMR."""
-        matched_links: List = []
-        if "RelatedUrls" in self["umm"]:
-            for link in self["umm"]["RelatedUrls"]:
-                if link["Type"] == filter:
-                    matched_links.append(link["URL"])
-        return matched_links
+        """TODO: Implement this function"""
+        related_urls = self.get("umm", {}).get("RelatedUrls", [])
+        filtered_links = []
+        
+        for url_entry in related_urls:
+            # Check various fields that might contain the filter
+            url_type = url_entry.get("Type", "")
+            url_subtype = url_entry.get("Subtype", "") or url_entry.get("URLSubtype", "")
+            
+            if filter in url_type or filter in url_subtype:
+                filtered_links.append(url_entry.get("URL", ""))
+        
+        return filtered_links
 
 
 class DataCollection(CustomDict):
