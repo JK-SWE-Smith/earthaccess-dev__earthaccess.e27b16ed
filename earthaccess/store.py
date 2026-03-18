@@ -223,31 +223,17 @@ def _sibling_tempfile(sibling: Path) -> Generator[Path, None, None]:
 class Store(object):
     """Store class to access granules on-prem or in the cloud."""
 
-    def __init__(self, auth: Any, pre_authorize: bool = False) -> None:
+    def __init__(self, auth: Any, pre_authorize: bool=False) ->None:
         """Store is the class to access data.
 
         Parameters:
             auth: Auth instance to download and access data.
         """
+        self.auth = auth
+        self.pre_authorize = pre_authorize
+        self._s3_credentials: Dict[Any, Tuple[datetime.datetime, Dict[str, str]]] = {}
+        self._requests_cookies: Dict[str, str] = {}
         self.thread_locals = threading.local()
-        if auth.authenticated is True:
-            self.auth = auth
-            self._s3_credentials: Dict[
-                Tuple, Tuple[datetime.datetime, Dict[str, str]]
-            ] = {}
-            oauth_profile = f"https://{auth.system.edl_hostname}/profile"
-            # sets the initial URS cookie
-            self._requests_cookies: Dict[str, Any] = {}
-            self.set_requests_session(oauth_profile)
-            if pre_authorize:
-                # collect cookies from other DAACs
-                for url in DAAC_TEST_URLS:
-                    self.set_requests_session(url)
-
-        else:
-            logger.warning("The current session is not authenticated with NASA")
-            self.auth = None
-        self.in_region = self._running_in_us_west_2()
 
     def _derive_concept_provider(self, concept_id: Optional[str] = None) -> str:
         if concept_id is not None:
