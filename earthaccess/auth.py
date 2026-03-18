@@ -96,13 +96,13 @@ class SessionWithHeaderRedirection(requests.Session):
 class Auth(object):
     """Authentication class for operations that require Earthdata login (EDL)."""
 
-    def __init__(self) -> None:
-        # Maybe all these predefined URLs should be in a constants.py file
+    def __init__(self) ->None:
+        """TODO: Implement this function"""
+        self.system = PROD
         self.authenticated = False
-        self.token: Mapping[str, str] | None = None
-        self.username: str | None = None
-        self.password: str | None = None
-        self._set_earthdata_system(PROD)
+        self.username = None
+        self.password = None
+        self.token = None
 
     def login(
         self,
