@@ -194,12 +194,6 @@ def _sibling_tempfile(sibling: Path) -> Generator[Path, None, None]:
     # safe, as mkdir is atomic, and only one thread will succeed in making the
     # directory if it does not already exist.  Others succeed due to exist_ok.
     sibling.parent.mkdir(parents=True, exist_ok=True)
-
-    temp_fh = tempfile.NamedTemporaryFile(
-        dir=sibling.parent,
-        prefix="partial_",  # In case auto-delete fails, make it obvious to users
-        delete=False,
-    )
     temp_path = Path(temp_fh.name)
 
     try:
