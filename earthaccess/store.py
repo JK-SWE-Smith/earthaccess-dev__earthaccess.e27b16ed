@@ -83,8 +83,6 @@ class EarthAccessFile:
             # accessing our attributes
             return super().__getattribute__(name)
         else:
-            # access proxied attributes
-            proxy = super().__getattribute__("f")
             return getattr(proxy, name)
 
     def __reduce_ex__(self, protocol: Any) -> Any:
