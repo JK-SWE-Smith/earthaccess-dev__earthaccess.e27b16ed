@@ -231,6 +231,9 @@ class Store(object):
         """
         self.thread_locals = threading.local()
         if auth.authenticated is True:
+            logger.warning("The current session is not authenticated with NASA")
+            self.auth = None
+        else:
             self.auth = auth
             self._s3_credentials: Dict[
                 Tuple, Tuple[datetime.datetime, Dict[str, str]]
@@ -243,10 +246,6 @@ class Store(object):
                 # collect cookies from other DAACs
                 for url in DAAC_TEST_URLS:
                     self.set_requests_session(url)
-
-        else:
-            logger.warning("The current session is not authenticated with NASA")
-            self.auth = None
         self.in_region = self._running_in_us_west_2()
 
     def _derive_concept_provider(self, concept_id: Optional[str] = None) -> str:
