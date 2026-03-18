@@ -338,9 +338,8 @@ class DataGranule(CustomDict):
                 s3_links.append(f"s3://{links[0].split('nasa.gov/')[1]}")
         return s3_links
 
-    def data_links(
-        self, access: Optional[str] = None, in_region: bool = False
-    ) -> List[str]:
+    def data_links(self, access: Optional[str]=None, in_region: bool=False) ->List[
+        str]:
         """Placeholder.
 
         Returns the data links from a granule.
@@ -354,34 +353,45 @@ class DataGranule(CustomDict):
         Returns:
             The data links for the requested access type.
         """
-        https_links = self._filter_related_links("GET DATA")
-        s3_links = self._filter_related_links("GET DATA VIA DIRECT ACCESS")
-        if in_region:
-            # we are in us-west-2
-            if self.cloud_hosted and access in (None, "direct"):
-                # this is a cloud collection, and we didn't specify the access type
-                # default to S3 links
-                if len(s3_links) == 0 and len(https_links) > 0:
-                    # This is guessing the S3 links for some cloud collections that for
-                    # some reason only offered HTTPS links
-                    return self._derive_s3_link(https_links)
-                else:
-                    # we have the s3 links so we return those
-                    return s3_links
-            else:
-                # Even though we are in us-west-2, the user wants the HTTPS links used in-region.
-                # They are S3 signed links from TEA.
-                # <https://github.com/asfadmin/thin-egress-app>
-                return https_links
-        else:
-            # we are not in-region
+        links: List[str] = []
+    
+        # Get all RelatedUrls from the granule
+        if "RelatedUrls" not in self["umm"]:
+            return links
+    
+        for link in self["umm"]["RelatedUrls"]:
+            url = link.get("URL", "")
+            link_type = link.get("Type", "")
+            sub_type = link.get("Subtype", "")
+        
+            # Handle direct access (S3 links for cloud-hosted collections)
             if access == "direct":
-                # maybe the user wants to collect S3 links and use them later
-                # from the cloud
-                return s3_links
+                if self.cloud_hosted and in_region:
+                    # Look for S3 links or direct access URLs
+                    if url.startswith("s3://"):
+                        links.append(url)
+                    elif "/s3credentials" not in url and "Direct" in link_type:
+                        # Direct access URLs
+                        links.append(url)
+        
+            # Handle external access (HTTP/HTTPS links)
+            elif access == "external":
+                if url.startswith("http://") or url.startswith("https://"):
+                    # Exclude s3credentials endpoints for external access
+                    if "/s3credentials" not in url:
+                        links.append(url)
+        
+            # Default: return all data links (GET DATA, GET DATA VIA DIRECT ACCESS, etc.)
             else:
-                # we are not in us-west-2, even cloud collections have HTTPS links
-                return https_links
+                if "GET DATA" in link_type or "USE SERVICE API" in link_type:
+                    links.append(url)
+    
+        # If no specific access type was requested, also include S3 derived links
+        if access is None and self.cloud_hosted:
+            s3_links = self._derive_s3_link(links)
+            links.extend(s3_links)
+    
+        return links
 
     def dataviz_links(self) -> List[str]:
         """Placeholder.
