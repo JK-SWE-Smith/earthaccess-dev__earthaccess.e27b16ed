@@ -229,7 +229,6 @@ class Store(object):
         Parameters:
             auth: Auth instance to download and access data.
         """
-        self.thread_locals = threading.local()
         if auth.authenticated is True:
             self.auth = auth
             self._s3_credentials: Dict[
