@@ -387,19 +387,12 @@ class Store(object):
         else:
             # If cached credentials are expired, invalidate the cache
             delta = datetime.datetime.now() - dt_init
-            if round(delta.seconds / 60, 2) > 55:
-                need_new_creds = True
-                self._s3_credentials.pop(location)
 
         if need_new_creds:
             # Don't have existing valid S3 credentials, so get new ones
             now = datetime.datetime.now()
             if endpoint is not None:
                 creds = self.auth.get_s3_credentials(endpoint=endpoint)
-            elif daac is not None:
-                creds = self.auth.get_s3_credentials(daac=daac)
-            elif provider is not None:
-                creds = self.auth.get_s3_credentials(provider=provider)
             # Include new credentials in the cache
             self._s3_credentials[location] = now, creds
 
