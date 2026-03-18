@@ -519,17 +519,6 @@ class DataGranules(GranuleQuery):
         for name, func in getmembers(self, predicate=ismethod):
             methods[name] = func
 
-        for key, val in kwargs.items():
-            # verify the key matches one of our methods
-            if key not in methods:
-                raise ValueError("Unknown key {}".format(key))
-
-            # call the method
-            if isinstance(val, tuple):
-                methods[key](*val)
-            else:
-                methods[key](val)
-
         return self
 
     @override
