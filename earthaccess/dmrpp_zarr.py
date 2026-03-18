@@ -247,9 +247,7 @@ def open_virtual_dataset(
     )
 
 
-def get_granule_credentials_endpoint_and_region(
-    granule: earthaccess.DataGranule,
-) -> tuple[str, str]:
+def get_granule_credentials_endpoint_and_region(granule: earthaccess.DataGranule) -> tuple[str, str]:
     """Retrieve credentials endpoint for direct access granule link.
 
     Parameters:
@@ -263,19 +261,82 @@ def get_granule_credentials_endpoint_and_region(
             Region for the data. Defaults to us-west-2. If the credentials endpoint is retrieved from the UMM-C record for the collection, the Region information is also used from UMM-C.
 
     """
-    credentials_endpoint = granule.get_s3_credentials_endpoint()
+    # Default region
     region = "us-west-2"
-
-    if credentials_endpoint is None:
-        collection_results = earthaccess.search_datasets(
-            count=1,
-            concept_id=granule["meta"]["collection-concept-id"],
+    credentials_endpoint = None
+    
+    # Try to get from UMM-G (granule metadata)
+    # The UMM-G record might be in granule.umm or granule['umm']
+    umm_g = None
+    if hasattr(granule, 'umm'):
+        umm_g = granule.umm
+    elif isinstance(granule, dict) and 'umm' in granule:
+        umm_g = granule['umm']
+    
+    if umm_g:
+        # Check for RelatedUrls which might contain the credentials endpoint
+        related_urls = umm_g.get('RelatedUrls', [])
+        for url_info in related_urls:
+            url_type = url_info.get('Type', '')
+            url_subtype = url_info.get('Subtype', '')
+            # Look for GET DATA NEAR REAL TIME or similar S3-related URLs
+            if 'GET DATA' in url_type.upper() and 'S3' in url_subtype.upper():
+                # The URL might contain the endpoint in the URL itself or in URLFields
+                url = url_info.get('URL', '')
+                url_fields = url_info.get('URLFields', [])
+                for field in url_fields:
+                    if field.get('Name', '').lower() == 'endpoint':
+                        credentials_endpoint = field.get('Value')
+                        break
+                if credentials_endpoint:
+                    break
+        
+        # Also check for DirectDistributionInformation in UMM-G
+        direct_dist = umm_g.get('DirectDistributionInformation', {})
+        if direct_dist:
+            if not credentials_endpoint:
+                credentials_endpoint = direct_dist.get('s3CredentialsEndpoint')
+            region = direct_dist.get('region', region)
+    
+    # If not found in UMM-G, query the collection (UMM-C)
+    if not credentials_endpoint:
+        collection_id = granule['meta']['collection-concept-id']
+        
+        # Query for the collection to get UMM-C
+        # Using earthaccess to query the collection
+        from earthaccess import DataCollection
+        collection = DataCollection(concept_id=collection_id)
+        collection.refresh()
+        
+        # Get UMM-C from the collection
+        umm_c = collection.umm
+        
+        if umm_c:
+            # Check for DirectDistributionInformation in UMM-C
+            direct_dist = umm_c.get('DirectDistributionInformation', {})
+            if direct_dist:
+                credentials_endpoint = direct_dist.get('s3CredentialsEndpoint')
+                region = direct_dist.get('region', region)
+            
+            # Also check RelatedUrls in UMM-C
+            if not credentials_endpoint:
+                related_urls = umm_c.get('RelatedUrls', [])
+                for url_info in related_urls:
+                    url_type = url_info.get('Type', '')
+                    url_subtype = url_info.get('Subtype', '')
+                    if 'GET DATA' in url_type.upper() and 'S3' in url_subtype.upper():
+                        url_fields = url_info.get('URLFields', [])
+                        for field in url_fields:
+                            if field.get('Name', '').lower() == 'endpoint':
+                                credentials_endpoint = field.get('Value')
+                                break
+                        if credentials_endpoint:
+                            break
+    
+    if not credentials_endpoint:
+        raise ValueError(
+            f"Could not find S3 credentials endpoint for granule. "
+            f"Please ensure the collection has DirectDistributionInformation configured."
         )
-        collection_s3_bucket = collection_results[0].s3_bucket()
-        credentials_endpoint = collection_s3_bucket.get("S3CredentialsAPIEndpoint")
-        region = collection_s3_bucket.get("Region", "us-west-2")
-
-    if credentials_endpoint is None:
-        raise ValueError("The collection did not provide an S3CredentialsAPIEndpoint")
-
+    
     return credentials_endpoint, region
