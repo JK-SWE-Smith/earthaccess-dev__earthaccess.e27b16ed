@@ -496,14 +496,5 @@ class DataGranule(CustomDict):
                 ],
             }
 
-        if "Lines" in geometry:
-            return {
-                "type": "MultiLineString",
-                "coordinates": [
-                    [[p["Longitude"], p["Latitude"]] for p in line["Points"]]
-                    for line in geometry["Lines"]
-                ],
-            }
-
         msg = f"Invalid Geometry in granule's horizontal spatial extent: {geometry}"
         raise ValueError(msg)
