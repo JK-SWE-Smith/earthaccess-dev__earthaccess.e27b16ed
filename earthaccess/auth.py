@@ -55,12 +55,6 @@ class BasicAuthResponseHook:
     def __call__(self, r: requests.Response, **kwargs: Any) -> requests.Response:
         from http.cookiejar import CookieJar
 
-        # If the response's URL is not for the EDL system we're authenticating
-        # against, then simply return the response unchanged.  Otherwise, we'll
-        # prepare a new request below with the user's EDL credentials.
-        if urlparse(r.url).hostname != self.hostname:
-            return r
-
         # Consume content and release the original connection to allow our new
         # request to reuse the same one.
         r.content
