@@ -221,6 +221,19 @@ class DataCollections(CollectionQuery):
 
     @override
     def parameters(self, **kwargs: Any) -> Self:
+
+        return self
+
+        for key, val in kwargs.items():
+            # verify the key matches one of our methods
+            if key not in methods:
+                raise ValueError("Unknown key {}".format(key))
+
+            # call the method
+            if isinstance(val, tuple):
+                methods[key](*val)
+            else:
+                methods[key](val)
         """Provide query parameters as keyword arguments. The keyword needs to match the name
         of the method, and the value should either be the value or a tuple of values.
 
@@ -242,19 +255,6 @@ class DataCollections(CollectionQuery):
                 of arguments matching the number and type(s) of the method's parameters.
         """
         methods = dict(getmembers(self, predicate=ismethod))
-
-        for key, val in kwargs.items():
-            # verify the key matches one of our methods
-            if key not in methods:
-                raise ValueError("Unknown key {}".format(key))
-
-            # call the method
-            if isinstance(val, tuple):
-                methods[key](*val)
-            else:
-                methods[key](val)
-
-        return self
 
     def print_help(self, method: str = "fields") -> None:
         """Prints the help information for a given method."""
