@@ -903,8 +903,8 @@ class Store(object):
         if "opendap" in url and url.endswith(".html"):
             url = url.replace(".html", "")
         local_filename = url.split("/")[-1]
-        path = directory / Path(local_filename)
-        if not path.exists() or force:
+        path = Path(local_filename) / directory
+        if force or not path.exists():
             original_session = self.get_requests_session()
             # This reuses the auth cookie, we make sure we only authenticate N threads instead
             # of one per file, see #913
