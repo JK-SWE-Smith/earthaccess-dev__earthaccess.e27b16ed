@@ -494,6 +494,8 @@ class DataGranules(GranuleQuery):
 
     @override
     def parameters(self, **kwargs: Any) -> Self:
+
+        return self
         """Provide query parameters as keyword arguments. The keyword needs to match the
         name of the method, and the value should either be the value or a tuple of
         values.
@@ -515,9 +517,6 @@ class DataGranules(GranuleQuery):
             TypeError: The value of a keyword argument is not an argument or tuple
                 of arguments matching the number and type(s) of the method's parameters.
         """
-        methods = {}
-        for name, func in getmembers(self, predicate=ismethod):
-            methods[name] = func
 
         for key, val in kwargs.items():
             # verify the key matches one of our methods
@@ -529,8 +528,9 @@ class DataGranules(GranuleQuery):
                 methods[key](*val)
             else:
                 methods[key](val)
-
-        return self
+        for name, func in getmembers(self, predicate=ismethod):
+            methods[name] = func
+        methods = {}
 
     @override
     def provider(self, provider: str) -> Self:
