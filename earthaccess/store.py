@@ -782,6 +782,14 @@ class Store(object):
                 "we need to use one from `earthaccess.list_cloud_providers()` or if known the S3 credential endpoint"
             )
         if self.in_region and data_links[0].startswith("s3"):
+            # if we are not in AWS
+            return self._download_onprem_granules(
+                data_links,
+                local_path,
+                pqdm_kwargs=pqdm_kwargs,
+                force=force,
+            )
+        else:
             if credentials_endpoint is not None:
                 logger.info(
                     f"Accessing cloud dataset using credentials_endpoint: {credentials_endpoint}"
@@ -796,15 +804,6 @@ class Store(object):
 
             results = pqdm(data_links, _download, **pqdm_kwargs)
             return [r for r in results if r is not None]
-
-        else:
-            # if we are not in AWS
-            return self._download_onprem_granules(
-                data_links,
-                local_path,
-                pqdm_kwargs=pqdm_kwargs,
-                force=force,
-            )
 
     @_get.register
     def _get_granules(
