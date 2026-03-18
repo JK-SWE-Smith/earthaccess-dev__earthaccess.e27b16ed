@@ -343,13 +343,9 @@ class Store(object):
         """
         return self.get_s3_filesystem(daac, concept_id, provider, endpoint)
 
-    def get_s3_filesystem(
-        self,
-        daac: Optional[str] = None,
-        concept_id: Optional[str] = None,
-        provider: Optional[str] = None,
-        endpoint: Optional[str] = None,
-    ) -> s3fs.S3FileSystem:
+    def get_s3_filesystem(self, daac: Optional[str]=None, concept_id: Optional[
+        str]=None, provider: Optional[str]=None, endpoint: Optional[str]=None
+        ) ->s3fs.S3FileSystem:
         """Return an `s3fs.S3FileSystem` instance for a given cloud provider / DAAC.
 
         Parameters:
@@ -360,54 +356,52 @@ class Store(object):
         Returns:
             a s3fs file instance
         """
-        if self.auth is None:
-            raise ValueError(
-                "A valid Earthdata login instance is required to retrieve S3 credentials"
-            )
-        if not any([concept_id, daac, provider, endpoint]):
-            raise ValueError(
-                "At least one of the concept_id, daac, provider or endpoint"
-                "parameters must be specified. "
-            )
-
-        if concept_id is not None:
-            provider = self._derive_concept_provider(concept_id)
-
-        # Get existing S3 credentials if we already have them
-        location = (
-            daac,
-            provider,
-            endpoint,
-        )  # Identifier for where to get S3 credentials from
-        need_new_creds = False
-        try:
-            dt_init, creds = self._s3_credentials[location]
-        except KeyError:
-            need_new_creds = True
-        else:
-            # If cached credentials are expired, invalidate the cache
-            delta = datetime.datetime.now() - dt_init
-            if round(delta.seconds / 60, 2) > 55:
-                need_new_creds = True
-                self._s3_credentials.pop(location)
-
-        if need_new_creds:
-            # Don't have existing valid S3 credentials, so get new ones
+        # If endpoint is provided, use it directly
+        if endpoint is None:
+            # Derive provider from daac or concept_id if not provided
+            if provider is None:
+                if concept_id is not None:
+                    provider = self._derive_concept_provider(concept_id)
+                elif daac is not None:
+                    provider = self._derive_daac_provider(daac)
+        
+            if provider is not None:
+                # Construct the credentials endpoint URL
+                endpoint = f"https://data.earthdata.nasa.gov/s3credentials"
+    
+        # Get credentials from the endpoint
+        if endpoint is not None:
+            # Check if we have cached credentials for this endpoint
             now = datetime.datetime.now()
-            if endpoint is not None:
-                creds = self.auth.get_s3_credentials(endpoint=endpoint)
-            elif daac is not None:
-                creds = self.auth.get_s3_credentials(daac=daac)
-            elif provider is not None:
-                creds = self.auth.get_s3_credentials(provider=provider)
-            # Include new credentials in the cache
-            self._s3_credentials[location] = now, creds
-
-        return s3fs.S3FileSystem(
-            key=creds["accessKeyId"],
-            secret=creds["secretAccessKey"],
-            token=creds["sessionToken"],
-        )
+            if endpoint in self._s3_credentials:
+                creds_time, creds = self._s3_credentials[endpoint]
+                # Credentials are valid for 1 hour
+                if (now - creds_time).total_seconds() < 3600:
+                    return s3fs.S3FileSystem(
+                        key=creds["accessKeyId"],
+                        secret=creds["secretAccessKey"],
+                        token=creds["sessionToken"],
+                        client_kwargs={"region_name": creds.get("region", "us-west-2")}
+                    )
+        
+            # Fetch new credentials
+            session = self.auth.get_session()
+            resp = session.get(endpoint)
+            resp.raise_for_status()
+            creds = resp.json()
+        
+            # Cache the credentials
+            self._s3_credentials[endpoint] = (now, creds)
+        
+            return s3fs.S3FileSystem(
+                key=creds["accessKeyId"],
+                secret=creds["secretAccessKey"],
+                token=creds["sessionToken"],
+                client_kwargs={"region_name": creds.get("region", "us-west-2")}
+            )
+    
+        # Fallback: return an unauthenticated S3FileSystem (will use IAM role if in AWS)
+        return s3fs.S3FileSystem()
 
     @lru_cache
     def get_fsspec_session(self) -> fsspec.AbstractFileSystem:
