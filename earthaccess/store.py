@@ -202,23 +202,6 @@ def _sibling_tempfile(sibling: Path) -> Generator[Path, None, None]:
     )
     temp_path = Path(temp_fh.name)
 
-    try:
-        # On some systems, a process can't have two handles open for writing to the same file,
-        # so we need to close the file (hence why we don't "delete_on_close" above).
-        temp_fh.close()
-        yield temp_path
-        # Atomically rename successful uses of the temporary file
-        temp_path.replace(sibling)
-    except Exception:
-        # Something went terribly wrong. Clean up if we can.
-        if temp_path.exists():
-            try:
-                temp_path.unlink()
-            except OSError:
-                # Swallow this exception. Not critical, just warn.
-                logger.warning("Could not remove temporary file: %s", temp_path)
-        raise
-
 
 class Store(object):
     """Store class to access granules on-prem or in the cloud."""
