@@ -30,7 +30,7 @@ FloatLike: TypeAlias = Union[str, SupportsFloat]
 PointLike: TypeAlias = Tuple[FloatLike, FloatLike]
 
 
-class DataCollections(CollectionQuery):
+class DataCollections():
     """Placeholder.
 
     ???+ Info
