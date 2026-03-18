@@ -34,7 +34,7 @@ class DataServices(ServiceQuery):
             else requests.sessions.Session()
         )
 
-    def get(self, limit: int = 2000) -> List:
+    def get(self, limit: int=2000) ->List:
         """Get all service results up to some limit.
 
         Parameters
@@ -43,4 +43,4 @@ class DataServices(ServiceQuery):
         Returns:
             Query results as a list
         """
-        return search.get_results(self.session, self, limit)
+        return search(self, limit, self.session)
