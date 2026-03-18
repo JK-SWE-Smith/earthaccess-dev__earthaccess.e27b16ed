@@ -410,6 +410,7 @@ class Store(object):
         )
 
     @lru_cache
+    @lru_cache
     def get_fsspec_session(self) -> fsspec.AbstractFileSystem:
         """Returns a fsspec HTTPS session with bearer tokens that are used by CMR.
 
@@ -419,15 +420,8 @@ class Store(object):
         Returns:
             fsspec HTTPFileSystem (aiohttp client session)
         """
-        token = self.auth.token["access_token"]
-        client_kwargs = {
-            "headers": {"Authorization": f"Bearer {token}"},
-            # This is important! If we trust the env and send a bearer token,
-            # auth will fail!
-            "trust_env": False,
-        }
-        session = fsspec.filesystem("https", client_kwargs=client_kwargs)
-        return session
+        session = self.get_requests_session()
+        return fsspec.HTTPFileSystem(session=session)
 
     def get_requests_session(self) -> requests.Session:
         """Returns a requests HTTPS session with bearer tokens that are used by CMR.
