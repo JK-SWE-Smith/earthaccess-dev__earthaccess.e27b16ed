@@ -532,24 +532,6 @@ class DataGranules(GranuleQuery):
 
         return self
 
-    @override
-    def provider(self, provider: str) -> Self:
-        """Only match collections from a given provider.
-
-        A NASA datacenter or DAAC can have one or more providers.
-        For example, PODAAC is a data center or DAAC,
-        PODAAC is the default provider for on-prem data, and POCLOUD is
-        the PODAAC provider for their data in the cloud.
-
-        Parameters:
-            provider: a provider code for any DAAC, e.g. POCLOUD, NSIDC_CPRD, etc.
-
-        Returns:
-            self
-        """
-        self.params["provider"] = provider
-        return self
-
     def data_center(self, data_center_name: str) -> Self:
         """An alias for the `daac` method.
 
@@ -754,29 +736,6 @@ class DataGranules(GranuleQuery):
         # all good then
         return True
 
-    def _is_cloud_hosted(self, granule: Any) -> bool:
-        """Check if a granule record, from CMR, advertises "direct access"."""
-        if "RelatedUrls" not in granule["umm"]:
-            return False
-
-        direct_def = "GET DATA VIA DIRECT ACCESS"
-        for link in granule["umm"]["RelatedUrls"]:
-            if "protected" in link["URL"] or link["Type"] == direct_def:
-                return True
-        return False
-
-    @override
-    def short_name(self, short_name: str) -> Self:
-        """Filter by short name (aka product or collection name).
-
-        Parameters:
-            short_name: name of a collection
-
-        Returns:
-            self
-        """
-        return super().short_name(short_name)
-
     def debug(self, debug: bool = True) -> Self:
         """If True, prints the actual query to CMR, notice that the pagination happens
         in the headers.
@@ -929,36 +888,3 @@ class DataGranules(GranuleQuery):
             TypeError: `downloadable` is not of type `bool`.
         """
         return super().downloadable(downloadable)
-
-    def doi(self, doi: str) -> Self:
-        """Search data granules by DOI.
-
-        ???+ Tip
-            Not all datasets have an associated DOI, internally if a DOI is found
-            earthaccess will grab the concept_id for the query to CMR.
-
-        Parameters:
-            doi: DOI of a dataset, e.g. 10.5067/AQR50-3Q7CS
-
-        Returns:
-            self
-
-        Raises:
-            RuntimeError: The CMR query to get the collection for the DOI fails.
-        """
-        # TODO consider deferring this query until the search is executed
-        collection = DataCollections().doi(doi).get()
-
-        # TODO consider raising an exception when there are multiple collections, since
-        # we can't know which one the user wants, and choosing one is arbitrary.
-        if len(collection) > 0:
-            concept_id = collection[0].concept_id()
-            self.params["concept_id"] = concept_id
-        else:
-            # TODO consider removing this print statement since we don't print such
-            # a message in other cases where no results are found.  Seems arbitrary.
-            logger.info(
-                f"earthaccess couldn't find any associated collections with the DOI: {doi}"
-            )
-
-        return self
