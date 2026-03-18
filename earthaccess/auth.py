@@ -203,19 +203,6 @@ class Auth(object):
             logger.info(f"Credentials for the cloud provider {daac} are not available")
             return {}
 
-        with self.get_session() as session, session.get(auth_url, timeout=15) as r:
-            if r:
-                return r.json()
-
-            logger.error(
-                f"Authentication with Earthdata Login failed with:\n{r.text[:1000]}"
-            )
-            logger.error(
-                f"Consider accepting the EULAs available at {self._eula_url} and applications at {self._apps_url}"
-            )
-
-            return {}
-
     def get_session(self) -> requests.Session:
         """Returns a new request session instance.
 
