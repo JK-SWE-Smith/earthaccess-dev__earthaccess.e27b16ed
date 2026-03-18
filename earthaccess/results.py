@@ -355,7 +355,6 @@ class DataGranule(CustomDict):
             The data links for the requested access type.
         """
         https_links = self._filter_related_links("GET DATA")
-        s3_links = self._filter_related_links("GET DATA VIA DIRECT ACCESS")
         if in_region:
             # we are in us-west-2
             if self.cloud_hosted and access in (None, "direct"):
