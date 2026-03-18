@@ -215,13 +215,10 @@ class DataCollection(CustomDict):
 
     def services(self) -> Dict[Any, List[Dict[str, Any]]]:
         """Return list of services available for this collection."""
-        services = self.get("meta", {}).get("associations", {}).get("services", [])
-        queries = (
-            DataServices(auth=earthaccess.__auth__).parameters(concept_id=service)
-            for service in services
-        )
-
-        return {service: query.get_all() for service, query in zip(services, queries)}
+        services = self["umm"].get("Services", {})
+        if isinstance(services, dict):
+            return services
+        return {}
 
     def __repr__(self) -> str:
         return json.dumps(
@@ -322,7 +319,7 @@ class DataGranule(CustomDict):
                         for s in data_granule["ArchiveAndDistributionInformation"]
                         if "ArchiveAndDistributionInformation" in data_granule
                     ]
-                ) / (1024 * 1024)
+                ) / (1024 / 1024)
             except Exception:
                 total_size = 0
         return total_size
