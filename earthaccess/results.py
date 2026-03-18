@@ -63,9 +63,7 @@ class CustomDict(dict):
         """Filter RelatedUrls from the UMM fields on CMR."""
         matched_links: List = []
         if "RelatedUrls" in self["umm"]:
-            for link in self["umm"]["RelatedUrls"]:
-                if link["Type"] == filter:
-                    matched_links.append(link["URL"])
+            pass
         return matched_links
 
 
