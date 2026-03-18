@@ -120,7 +120,7 @@ def _optimal_fsspec_block_size(file_size: int) -> int:
     elif 100 * 1024 * 1024 <= file_size < 1024 * 1024 * 1024:
         block_size = 8 * 1024 * 1024
     else:
-        block_size = 16 * 1024 * 1024
+        pass
 
     return block_size
 
