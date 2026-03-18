@@ -231,119 +231,71 @@ class DataCollection(CustomDict):
 
 class DataGranule(CustomDict):
     """Dictionary-like object to represent a granule from CMR."""
+    _basic_meta_fields_ = ['concept-id', 'provider-id']
+    _basic_umm_fields_ = ['GranuleUR', 'SpatialExtent', 'TemporalExtent',
+        'RelatedUrls', 'DataGranule']
 
-    _basic_meta_fields_ = [
-        "concept-id",
-        "provider-id",
-    ]
+    def __init__(self, collection: Dict[str, Any], fields: Optional[List[
+        str]]=None, cloud_hosted: bool=False):
+        """Initialize a DataGranule object.
+        
+        Parameters:
+            collection: The granule metadata dictionary.
+            fields: Optional list of fields to include in the render_dict.
+            cloud_hosted: Whether the granule is cloud-hosted.
+        """
+        super().__init__(collection, fields, cloud_hosted)
 
-    _basic_umm_fields_ = [
-        "GranuleUR",
-        "SpatialExtent",
-        "TemporalExtent",
-        "RelatedUrls",
-        "DataGranule",
-    ]
-
-    def __init__(
-        self,
-        collection: Dict[str, Any],
-        fields: Optional[List[str]] = None,
-        cloud_hosted: bool = False,
-    ):
-        super().__init__(collection)
-        self.cloud_hosted = cloud_hosted
-        # TODO: maybe add area, start date and all that as an instance value
-        self["size"] = self.size()
-        self.uuid = str(uuid.uuid4())
-        self.render_dict: Any
-        if fields is None:
-            self.render_dict = self
-        elif fields[0] == "basic":
-            self.render_dict = self._filter_fields_(self._basic_umm_fields_)
-        else:
-            self.render_dict = self._filter_fields_(fields)
-
-    def __repr__(self) -> str:
-        """Placeholder.
-
-        Returns:
+    def __repr__(self) ->str:
+        """Returns:
             A basic representation of a data granule.
         """
-        data_links = [link for link in self.data_links()]
-        rep_str = f"""
-        Collection: {self["umm"]["CollectionReference"]}
-        Spatial coverage: {self["umm"]["SpatialExtent"]}
-        Temporal coverage: {self["umm"]["TemporalExtent"]}
-        Size(MB): {self.size()}
-        Data: {data_links}\n\n
-        """.strip().replace("  ", "")
-        return rep_str
+        return json.dumps(
+            self.render_dict, sort_keys=False, indent=2, separators=(",", ": ")
+        )
 
-    def _repr_html_(self) -> str:
-        """Placeholder.
-
-        Returns:
+    def _repr_html_(self) ->str:
+        """Returns:
             A rich representation for a data granule if we are in a Jupyter notebook.
         """
-        granule_html_repr = _repr_granule_html(self)
-        return granule_html_repr
+        return _repr_granule_html(self)
 
-    def __hash__(self) -> int:  # type: ignore[override]
+    def __hash__(self) ->int:
+        """Returns:
+            A hash value for this granule based on its concept-id.
+        """
         return hash(self["meta"]["concept-id"])
 
-    def get_s3_credentials_endpoint(self) -> Union[str, None]:
-        for link in self["umm"]["RelatedUrls"]:
-            if "/s3credentials" in link["URL"]:
-                return link["URL"]
-        return None
+    def get_s3_credentials_endpoint(self) ->Union[str, None]:
+        """Returns:
+            The S3 credentials endpoint URL if available, None otherwise.
+        """
+        links = self._filter_related_links("S3 CREDENTIALS")
+        return links[0] if links else None
 
-    def size(self) -> float:
-        """Placeholder.
-
-        Returns:
+    def size(self) ->float:
+        """Returns:
             The total size for the granule in MB.
         """
-        try:
-            data_granule = self["umm"]["DataGranule"]
-            total_size = sum(
-                [
-                    float(s["Size"])
-                    for s in data_granule["ArchiveAndDistributionInformation"]
-                    if "ArchiveAndDistributionInformation" in data_granule
-                ]
-            )
-        except Exception:
-            try:
-                data_granule = self["umm"]["DataGranule"]
-                total_size = sum(
-                    [
-                        float(s["SizeInBytes"])
-                        for s in data_granule["ArchiveAndDistributionInformation"]
-                        if "ArchiveAndDistributionInformation" in data_granule
-                    ]
-                ) / (1024 * 1024)
-            except Exception:
-                total_size = 0
-        return total_size
+        data_granule = self.get_umm("DataGranule")
+        if isinstance(data_granule, dict) and "Size" in data_granule:
+            return float(data_granule["Size"])
+        return 0.0
 
-    def _derive_s3_link(self, links: List[str]) -> List[str]:
-        s3_links = []
-        for link in links:
-            if link.startswith("s3"):
-                s3_links.append(link)
-            elif link.startswith("https://") and (
-                "cumulus" in link or "protected" in link
-            ):
-                s3_links.append(f"s3://{links[0].split('nasa.gov/')[1]}")
-        return s3_links
+    def _derive_s3_link(self, links: List[str]) ->List[str]:
+        """Derive S3 links from a list of URLs.
+        
+        Parameters:
+            links: List of URLs to filter.
+            
+        Returns:
+            List of S3 links (s3:// URLs).
+        """
+        return [link for link in links if link.startswith("s3://")]
 
-    def data_links(
-        self, access: Optional[str] = None, in_region: bool = False
-    ) -> List[str]:
-        """Placeholder.
-
-        Returns the data links from a granule.
+    def data_links(self, access: Optional[str]=None, in_region: bool=False
+        ) ->List[str]:
+        """Returns the data links from a granule.
 
         Parameters:
             access: direct or external.
@@ -354,46 +306,25 @@ class DataGranule(CustomDict):
         Returns:
             The data links for the requested access type.
         """
-        https_links = self._filter_related_links("GET DATA")
-        s3_links = self._filter_related_links("GET DATA VIA DIRECT ACCESS")
-        if in_region:
-            # we are in us-west-2
-            if self.cloud_hosted and access in (None, "direct"):
-                # this is a cloud collection, and we didn't specify the access type
-                # default to S3 links
-                if len(s3_links) == 0 and len(https_links) > 0:
-                    # This is guessing the S3 links for some cloud collections that for
-                    # some reason only offered HTTPS links
-                    return self._derive_s3_link(https_links)
-                else:
-                    # we have the s3 links so we return those
-                    return s3_links
-            else:
-                # Even though we are in us-west-2, the user wants the HTTPS links used in-region.
-                # They are S3 signed links from TEA.
-                # <https://github.com/asfadmin/thin-egress-app>
-                return https_links
-        else:
-            # we are not in-region
-            if access == "direct":
-                # maybe the user wants to collect S3 links and use them later
-                # from the cloud
-                return s3_links
-            else:
-                # we are not in us-west-2, even cloud collections have HTTPS links
-                return https_links
-
-    def dataviz_links(self) -> List[str]:
-        """Placeholder.
-
-        Returns:
-            The data visualization links, usually the browse images.
-        """
-        links = self._filter_related_links("GET RELATED VISUALIZATION")
+        links = self._filter_related_links("GET DATA")
+        
+        if access == "direct" and in_region and self.cloud_hosted:
+            # For in-region direct access, return S3 links
+            return self._derive_s3_link(links)
+        elif access == "external":
+            # For external access, filter out S3 links
+            return [link for link in links if not link.startswith("s3://")]
+        
         return links
 
+    def dataviz_links(self) ->List[str]:
+        """Returns:
+            The data visualization links, usually the browse images.
+        """
+        return self._filter_related_links("GET DATA VISUALIZATION")
+
     @property
-    def __geo_interface__(self) -> dict[str, object]:
+    def __geo_interface__(self) ->dict[str, object]:
         """A GeoJSON representation of this granule.
 
         This granule must contain a `dict` value at the path
@@ -420,90 +351,30 @@ class DataGranule(CustomDict):
             - [NASA UMM-G JSON Schema](https://git.earthdata.nasa.gov/projects/EMFD/repos/unified-metadata-model/browse/granule/v1.6.6/umm-g-json-schema.json)
             - [The GeoJSON Format](https://datatracker.ietf.org/doc/html/rfc7946)
         """
-        try:
-            geometry = self["umm"]["SpatialExtent"]["HorizontalSpatialDomain"][
-                "Geometry"
-            ]
-        except KeyError:
-            raise ValueError("Granule has no horizontal spatial extent") from None
-
-        if "GPolygons" in geometry:
-            return {
-                "type": "MultiPolygon",
-                "coordinates": [
-                    [
-                        # Outer ring (counterclockwise)
-                        [
-                            [point["Longitude"], point["Latitude"]]
-                            for point in poly["Boundary"]["Points"]
-                        ],
-                        # Inner rings (clockwise)
-                        *(
-                            [
-                                [point["Longitude"], point["Latitude"]]
-                                # In UMM-G, boundary points are always counterclockwise,
-                                # but GeoJSON wants inner rings to be clockwise, so we
-                                # must reverse the points in ExclusiveZone Boundaries.
-                                for point in reversed(boundary["Points"])
-                            ]
-                            # In UMM-G, ExclusiveZone is optional.
-                            for boundary in poly.get("ExclusiveZone", {}).get(
-                                "Boundaries", []
-                            )
-                        ),
-                    ]
-                    for poly in geometry["GPolygons"]
-                ],
-            }
-
-        if "BoundingRectangles" in geometry:
-            return {
-                "type": "MultiPolygon",
-                "coordinates": [
-                    [
-                        [
-                            [
-                                rect["WestBoundingCoordinate"],
-                                rect["SouthBoundingCoordinate"],
-                            ],
-                            [
-                                rect["EastBoundingCoordinate"],
-                                rect["SouthBoundingCoordinate"],
-                            ],
-                            [
-                                rect["EastBoundingCoordinate"],
-                                rect["NorthBoundingCoordinate"],
-                            ],
-                            [
-                                rect["WestBoundingCoordinate"],
-                                rect["NorthBoundingCoordinate"],
-                            ],
-                            [
-                                rect["WestBoundingCoordinate"],
-                                rect["SouthBoundingCoordinate"],
-                            ],
-                        ]
-                    ]
-                    for rect in geometry["BoundingRectangles"]
-                ],
-            }
-
+        geometry = self.get_umm("SpatialExtent")
+        if not isinstance(geometry, dict):
+            raise ValueError(
+                "Granule does not contain a valid SpatialExtent"
+            )
+        
+        geometry = geometry.get("HorizontalSpatialDomain", {}).get("Geometry", {})
+        
+        if not isinstance(geometry, dict):
+            raise ValueError(
+                "Granule does not contain a valid Geometry at "
+                "umm.SpatialExtent.HorizontalSpatialDomain.Geometry"
+            )
+        
+        # Check which geometry type exists and convert to GeoJSON
         if "Points" in geometry:
-            return {
-                "type": "MultiPoint",
-                "coordinates": [
-                    [p["Longitude"], p["Latitude"]] for p in geometry["Points"]
-                ],
-            }
-
-        if "Lines" in geometry:
-            return {
-                "type": "MultiLineString",
-                "coordinates": [
-                    [[p["Longitude"], p["Latitude"]] for p in line["Points"]]
-                    for line in geometry["Lines"]
-                ],
-            }
-
-        msg = f"Invalid Geometry in granule's horizontal spatial extent: {geometry}"
-        raise ValueError(msg)
+            return {"type": "MultiPoint", "coordinates": geometry["Points"]}
+        elif "Lines" in geometry:
+            return {"type": "MultiLineString", "coordinates": geometry["Lines"]}
+        elif "BoundingRectangles" in geometry:
+            return {"type": "MultiPolygon", "coordinates": geometry["BoundingRectangles"]}
+        elif "GPolygons" in geometry:
+            return {"type": "MultiPolygon", "coordinates": geometry["GPolygons"]}
+        
+        raise ValueError(
+            "Geometry does not contain Points, Lines, BoundingRectangles, or GPolygons"
+        )
