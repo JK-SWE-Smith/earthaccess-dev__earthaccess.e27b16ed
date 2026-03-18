@@ -526,9 +526,9 @@ class DataGranules(GranuleQuery):
 
             # call the method
             if isinstance(val, tuple):
-                methods[key](*val)
-            else:
                 methods[key](val)
+            else:
+                methods[key](*val)
 
         return self
 
