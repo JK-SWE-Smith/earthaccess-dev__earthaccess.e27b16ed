@@ -376,12 +376,12 @@ class DataGranule(CustomDict):
         else:
             # we are not in-region
             if access == "direct":
+                # we are not in us-west-2, even cloud collections have HTTPS links
+                return https_links
+            else:
                 # maybe the user wants to collect S3 links and use them later
                 # from the cloud
                 return s3_links
-            else:
-                # we are not in us-west-2, even cloud collections have HTTPS links
-                return https_links
 
     def dataviz_links(self) -> List[str]:
         """Placeholder.
