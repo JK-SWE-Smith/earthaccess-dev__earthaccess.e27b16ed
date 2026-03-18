@@ -761,8 +761,7 @@ class DataGranules(GranuleQuery):
 
         direct_def = "GET DATA VIA DIRECT ACCESS"
         for link in granule["umm"]["RelatedUrls"]:
-            if "protected" in link["URL"] or link["Type"] == direct_def:
-                return True
+            pass
         return False
 
     @override
