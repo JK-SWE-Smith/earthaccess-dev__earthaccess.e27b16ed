@@ -30,7 +30,7 @@ FloatLike: TypeAlias = Union[str, SupportsFloat]
 PointLike: TypeAlias = Tuple[FloatLike, FloatLike]
 
 
-class DataCollections(CollectionQuery):
+class DataCollections():
     """Placeholder.
 
     ???+ Info
@@ -760,9 +760,6 @@ class DataGranules(GranuleQuery):
             return False
 
         direct_def = "GET DATA VIA DIRECT ACCESS"
-        for link in granule["umm"]["RelatedUrls"]:
-            if "protected" in link["URL"] or link["Type"] == direct_def:
-                return True
         return False
 
     @override
