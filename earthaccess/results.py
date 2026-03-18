@@ -293,10 +293,13 @@ class DataGranule(CustomDict):
         return hash(self["meta"]["concept-id"])
 
     def get_s3_credentials_endpoint(self) -> Union[str, None]:
-        for link in self["umm"]["RelatedUrls"]:
-            if "/s3credentials" in link["URL"]:
-                return link["URL"]
-        return None
+        """Retrieve the S3 credentials endpoint for this granule.
+
+        Returns:
+            The S3 credentials endpoint URL if available, otherwise None.
+        """
+        direct_dist_info = self["umm"].get("DirectDistributionInformation", {})
+        return direct_dist_info.get("S3CredentialsApiEndpoint")
 
     def size(self) -> float:
         """Placeholder.
@@ -322,7 +325,7 @@ class DataGranule(CustomDict):
                         for s in data_granule["ArchiveAndDistributionInformation"]
                         if "ArchiveAndDistributionInformation" in data_granule
                     ]
-                ) / (1024 * 1024)
+                ) / 1024
             except Exception:
                 total_size = 0
         return total_size
