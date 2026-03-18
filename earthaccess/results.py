@@ -12,11 +12,14 @@ from .services import DataServices
 
 
 @cache
+@cache
 def _citation(*, doi: str, format: str, language: str) -> str:
-    response = requests.get(
-        "https://citation.doi.org/format",
-        params={"doi": doi, "style": format, "lang": language},
-    )
+    """TODO: Implement this function"""
+    url = f"https://citation.doi.org/{doi}"
+    headers = {
+        "Accept": f"text/x-bibliography; style={format}; locale={language}"
+    }
+    response = requests.get(url, headers=headers)
     response.raise_for_status()
     return response.text
 
