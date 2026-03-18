@@ -4,11 +4,8 @@ from typing_extensions import Any, List, Union
 from cmr import CollectionQuery, GranuleQuery, ServiceQuery
 
 
-def get_results(
-    session: requests.Session,
-    query: Union[CollectionQuery, GranuleQuery, ServiceQuery],
-    limit: int = 2000,
-) -> List[Any]:
+def get_results(session: requests.Session, query: Union[CollectionQuery,
+    GranuleQuery, ServiceQuery], limit: int=2000) ->List[Any]:
     """Get all results up to some limit, even if spanning multiple pages.
 
     ???+ Tip
@@ -25,28 +22,44 @@ def get_results(
     Raises:
         RuntimeError: The CMR query failed.
     """
-    page_size = min(limit, 2000)
-    url = query._build_url()
-
-    results: List[Any] = []
-    more_results = True
-    headers = dict(query.headers or {})
-
-    while more_results:
-        response = session.get(url, headers=headers, params={"page_size": page_size})
-
-        if cmr_search_after := response.headers.get("cmr-search-after"):
-            headers["cmr-search-after"] = cmr_search_after
-
+    results = []
+    remaining = limit
+    
+    while remaining > 0:
+        # Determine page size (max 2000 per request)
+        page_size = min(remaining, 2000)
+        
+        # Apply limit to query
+        current_query = query.limit(page_size)
+        
         try:
-            response.raise_for_status()
-        except requests.exceptions.HTTPError as ex:
-            raise RuntimeError(ex.response.text) from ex
-
-        latest = response.json()["items"]
-
-        results.extend(latest)
-
-        more_results = page_size <= len(latest) and len(results) < limit
-
+            # Get results
+            response = current_query.get(session)
+        except Exception as e:
+            raise RuntimeError(f"CMR query failed: {str(e)}")
+        
+        # Handle case where response is None or empty
+        if not response:
+            break
+        
+        # Add results to our list
+        results.extend(response)
+        remaining -= len(response)
+        
+        # Check if there are more results using Search-After header
+        # The cmr library stores the last response in _last_response attribute
+        search_after = None
+        
+        if hasattr(current_query, '_last_response'):
+            last_response = current_query._last_response
+            if last_response is not None:
+                search_after = last_response.headers.get('CMR-Search-After')
+        
+        if search_after:
+            # Update query with search_after for next page
+            query = query.search_after(search_after)
+        else:
+            # No more results available
+            break
+    
     return results
