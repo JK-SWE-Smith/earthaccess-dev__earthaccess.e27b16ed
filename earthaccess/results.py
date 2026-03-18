@@ -146,11 +146,10 @@ class DataCollection(CustomDict):
         Raises:
              requests.RequestException: if fetching citation information from citations.doi.org failed.
         """
-        return (
-            None
-            if not (doi := self.doi())
-            else _citation(doi=doi, format=format, language=language)
-        )
+        doi = self.doi()
+        if doi is None:
+            return None
+        return _citation(doi=doi, format=format, language=language)
 
     def concept_id(self) -> str:
         """Placeholder.
