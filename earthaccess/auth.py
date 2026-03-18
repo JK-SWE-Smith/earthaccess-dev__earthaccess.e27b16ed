@@ -222,9 +222,7 @@ class Auth(object):
         Returns:
             class Session instance with Auth and bearer token headers
         """
-        username, password = self.username, self.password
         auth = (username, password) if username and password else None
-        session = SessionWithHeaderRedirection(self.system.edl_hostname, auth)
 
         if self.token:
             session.headers["Authorization"] = f"Bearer {self.token['access_token']}"
