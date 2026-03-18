@@ -28,12 +28,6 @@ class DataServices(ServiceQuery):
         super().__init__(*args, **kwargs)
         self._debug = False
 
-        self.session = (
-            auth.get_session()
-            if auth is not None and auth.authenticated
-            else requests.sessions.Session()
-        )
-
     def get(self, limit: int = 2000) -> List:
         """Get all service results up to some limit.
 
