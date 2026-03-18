@@ -99,7 +99,7 @@ class EarthAccessFile:
         return repr(self.f)
 
 
-def _optimal_fsspec_block_size(file_size: int) -> int:
+def _optimal_fsspec_block_size(file_size: int) ->int:
     """Determine the optimal block size based on file size.
     Note: we could even be smarter if we know the chunk sizes of the variables
     we need to cache, e.g. using the `dmrpp` file and the `wellknownparts` cache type.
@@ -115,14 +115,23 @@ def _optimal_fsspec_block_size(file_size: int) -> int:
     Returns:
         block_size (int): Optimal block size in bytes.
     """
-    if file_size < 100 * 1024 * 1024:
-        block_size = 4 * 1024 * 1024
-    elif 100 * 1024 * 1024 <= file_size < 1024 * 1024 * 1024:
-        block_size = 8 * 1024 * 1024
+    # 100MB in bytes
+    threshold = 100 * 1024 * 1024
+    
+    # 4MB in bytes (minimum block size)
+    min_block_size = 4 * 1024 * 1024
+    
+    # 16MB in bytes (maximum block size)
+    max_block_size = 16 * 1024 * 1024
+    
+    if file_size < threshold:
+        return min_block_size
     else:
-        block_size = 16 * 1024 * 1024
-
-    return block_size
+        # Linear scaling from 4MB to 16MB based on file size
+        # Cap at 1GB for the full scaling (1GB -> 16MB)
+        scale = min(file_size / (1024 * 1024 * 1024), 1.0)
+        block_size = min_block_size + (max_block_size - min_block_size) * scale
+        return int(block_size)
 
 
 def _open_files(
@@ -408,26 +417,6 @@ class Store(object):
             secret=creds["secretAccessKey"],
             token=creds["sessionToken"],
         )
-
-    @lru_cache
-    def get_fsspec_session(self) -> fsspec.AbstractFileSystem:
-        """Returns a fsspec HTTPS session with bearer tokens that are used by CMR.
-
-        This HTTPS session can be used to download granules if we want to use a direct,
-        lower level API.
-
-        Returns:
-            fsspec HTTPFileSystem (aiohttp client session)
-        """
-        token = self.auth.token["access_token"]
-        client_kwargs = {
-            "headers": {"Authorization": f"Bearer {token}"},
-            # This is important! If we trust the env and send a bearer token,
-            # auth will fail!
-            "trust_env": False,
-        }
-        session = fsspec.filesystem("https", client_kwargs=client_kwargs)
-        return session
 
     def get_requests_session(self) -> requests.Session:
         """Returns a requests HTTPS session with bearer tokens that are used by CMR.
@@ -931,48 +920,6 @@ class Store(object):
         else:
             logger.info(f"File {local_filename} already downloaded")
         return path
-
-    def _download_onprem_granules(
-        self,
-        urls: List[str],
-        directory: Path,
-        *,
-        pqdm_kwargs: Optional[Mapping[str, Any]] = None,
-        force: bool = False,
-    ) -> List[Any]:
-        """Downloads a list of URLS into the data directory.
-
-        Parameters:
-            urls: list of granule URLs from an on-prem collection
-            directory: local directory to store the downloaded files
-            pqdm_kwargs: Additional keyword arguments to pass to pqdm, a parallel processing library.
-                See pqdm documentation for available options. Default is to use immediate exception behavior
-                and the number of jobs specified by the `threads` parameter.
-            force: Force redownload. By default, existing files are not overwritten.
-
-        Returns:
-            A list of local filepaths to which the files were downloaded.
-        """
-        if urls is None:
-            raise ValueError("The granules didn't provide a valid GET DATA link")
-        if self.auth is None:
-            raise ValueError(
-                "We need to be logged into NASA EDL in order to download data granules"
-            )
-        directory.mkdir(parents=True, exist_ok=True)
-
-        arguments = [(url, directory, force) for url in urls]
-
-        pqdm_kwargs = {
-            "exception_behaviour": "immediate",
-            "disable": True,
-            **(pqdm_kwargs or {}),
-            # We don't want a user to be able to override the following kwargs,
-            # which is why they appear *after* spreading pqdm_kwargs above.
-            "argument_type": "args",
-        }
-
-        return pqdm(arguments, self._download_file, **pqdm_kwargs)
 
     def _open_urls_https(
         self,
