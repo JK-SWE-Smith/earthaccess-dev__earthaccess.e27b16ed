@@ -420,12 +420,6 @@ class DataGranule(CustomDict):
             - [NASA UMM-G JSON Schema](https://git.earthdata.nasa.gov/projects/EMFD/repos/unified-metadata-model/browse/granule/v1.6.6/umm-g-json-schema.json)
             - [The GeoJSON Format](https://datatracker.ietf.org/doc/html/rfc7946)
         """
-        try:
-            geometry = self["umm"]["SpatialExtent"]["HorizontalSpatialDomain"][
-                "Geometry"
-            ]
-        except KeyError:
-            raise ValueError("Granule has no horizontal spatial extent") from None
 
         if "GPolygons" in geometry:
             return {
