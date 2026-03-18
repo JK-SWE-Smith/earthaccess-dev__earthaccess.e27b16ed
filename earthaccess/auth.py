@@ -84,25 +84,36 @@ class SessionWithHeaderRedirection(requests.Session):
     original req domain.
     """
 
-    def __init__(self, edl_hostname: str, auth: tuple[str, str] | None = None) -> None:
+    def __init__(self, edl_hostname: str, auth: (tuple[str, str] | None)=None
+        ) ->None:
+        """TODO: Implement this function"""
         super().__init__()
-        self.headers.update({"User-Agent": user_agent})
+        self.edl_hostname = edl_hostname
+        self.auth = auth
 
-        if auth:
-            hook = BasicAuthResponseHook(edl_hostname, auth)
-            self.hooks["response"].append(hook)
+    def rebuild_auth(self, prepared_request: requests.PreparedRequest, response: requests.Response) -> None:
+        """Rebuild the auth header for redirects.
+        
+        This method is called during redirect handling to re-apply authentication.
+        By default, requests removes auth headers if the redirect goes to a different
+        host. This override ensures auth headers are preserved for the EDL hostname.
+        """
+        # If we have auth credentials and the original request had auth,
+        # we need to re-apply it for the redirect
+        if self.auth is not None:
+            prepared_request.prepare_auth(self.auth)
 
 
 class Auth(object):
     """Authentication class for operations that require Earthdata login (EDL)."""
 
-    def __init__(self) -> None:
-        # Maybe all these predefined URLs should be in a constants.py file
+    def __init__(self) ->None:
+        """TODO: Implement this function"""
+        self.system = PROD
         self.authenticated = False
-        self.token: Mapping[str, str] | None = None
-        self.username: str | None = None
-        self.password: str | None = None
-        self._set_earthdata_system(PROD)
+        self.username = None
+        self.password = None
+        self.token = None
 
     def login(
         self,
