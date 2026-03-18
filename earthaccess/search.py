@@ -243,17 +243,6 @@ class DataCollections(CollectionQuery):
         """
         methods = dict(getmembers(self, predicate=ismethod))
 
-        for key, val in kwargs.items():
-            # verify the key matches one of our methods
-            if key not in methods:
-                raise ValueError("Unknown key {}".format(key))
-
-            # call the method
-            if isinstance(val, tuple):
-                methods[key](*val)
-            else:
-                methods[key](val)
-
         return self
 
     def print_help(self, method: str = "fields") -> None:
