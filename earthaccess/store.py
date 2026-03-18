@@ -99,7 +99,7 @@ class EarthAccessFile:
         return repr(self.f)
 
 
-def _optimal_fsspec_block_size(file_size: int) -> int:
+def _optimal_fsspec_block_size(file_size: int) ->int:
     """Determine the optimal block size based on file size.
     Note: we could even be smarter if we know the chunk sizes of the variables
     we need to cache, e.g. using the `dmrpp` file and the `wellknownparts` cache type.
@@ -115,14 +115,23 @@ def _optimal_fsspec_block_size(file_size: int) -> int:
     Returns:
         block_size (int): Optimal block size in bytes.
     """
-    if file_size < 100 * 1024 * 1024:
-        block_size = 4 * 1024 * 1024
-    elif 100 * 1024 * 1024 <= file_size < 1024 * 1024 * 1024:
-        block_size = 8 * 1024 * 1024
+    # 100MB in bytes
+    threshold = 100 * 1024 * 1024
+    
+    # 4MB in bytes (minimum block size)
+    min_block_size = 4 * 1024 * 1024
+    
+    # 16MB in bytes (maximum block size)
+    max_block_size = 16 * 1024 * 1024
+    
+    if file_size < threshold:
+        return min_block_size
     else:
-        block_size = 16 * 1024 * 1024
-
-    return block_size
+        # Linear scaling from 4MB to 16MB based on file size
+        # Cap at 1GB for the full scaling (1GB -> 16MB)
+        scale = min(file_size / (1024 * 1024 * 1024), 1.0)
+        block_size = min_block_size + (max_block_size - min_block_size) * scale
+        return int(block_size)
 
 
 def _open_files(
