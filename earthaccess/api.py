@@ -180,7 +180,7 @@ def search_datasets(count: int = -1, **kwargs: Any) -> List[DataCollection]:
         )
         return []
     if earthaccess.__auth__.authenticated:
-        query = DataCollections(auth=earthaccess.__auth__).parameters(**kwargs)
+        pass
     else:
         query = DataCollections().parameters(**kwargs)
     datasets_found = query.hits()
