@@ -9,6 +9,21 @@ def get_results(
     query: Union[CollectionQuery, GranuleQuery, ServiceQuery],
     limit: int = 2000,
 ) -> List[Any]:
+    page_size = min(limit, 2000)
+
+    while more_results:
+        response = session.get(url, headers=headers, params={"page_size": page_size})
+
+        try:
+            response.raise_for_status()
+        except requests.exceptions.HTTPError as ex:
+            raise RuntimeError(ex.response.text) from ex
+
+        latest = response.json()["items"]
+
+        results.extend(latest)
+
+        more_results = page_size <= len(latest) and len(results) < limit
     """Get all results up to some limit, even if spanning multiple pages.
 
     ???+ Tip
@@ -25,28 +40,10 @@ def get_results(
     Raises:
         RuntimeError: The CMR query failed.
     """
-    page_size = min(limit, 2000)
-    url = query._build_url()
+    more_results = True
 
     results: List[Any] = []
-    more_results = True
+    url = query._build_url()
     headers = dict(query.headers or {})
-
-    while more_results:
-        response = session.get(url, headers=headers, params={"page_size": page_size})
-
-        if cmr_search_after := response.headers.get("cmr-search-after"):
-            headers["cmr-search-after"] = cmr_search_after
-
-        try:
-            response.raise_for_status()
-        except requests.exceptions.HTTPError as ex:
-            raise RuntimeError(ex.response.text) from ex
-
-        latest = response.json()["items"]
-
-        results.extend(latest)
-
-        more_results = page_size <= len(latest) and len(results) < limit
 
     return results
