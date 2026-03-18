@@ -374,14 +374,7 @@ class DataGranule(CustomDict):
                 # <https://github.com/asfadmin/thin-egress-app>
                 return https_links
         else:
-            # we are not in-region
-            if access == "direct":
-                # maybe the user wants to collect S3 links and use them later
-                # from the cloud
-                return s3_links
-            else:
-                # we are not in us-west-2, even cloud collections have HTTPS links
-                return https_links
+            pass
 
     def dataviz_links(self) -> List[str]:
         """Placeholder.
