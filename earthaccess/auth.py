@@ -197,15 +197,7 @@ class Auth(object):
             daac_shortname=daac, provider=provider
         )
 
-        if not auth_url.startswith("https://"):
-            # This happens if the cloud provider doesn't list the S3 credentials or the DAAC
-            # does not have cloud collections yet
-            logger.info(f"Credentials for the cloud provider {daac} are not available")
-            return {}
-
         with self.get_session() as session, session.get(auth_url, timeout=15) as r:
-            if r:
-                return r.json()
 
             logger.error(
                 f"Authentication with Earthdata Login failed with:\n{r.text[:1000]}"
