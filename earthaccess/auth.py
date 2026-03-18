@@ -140,13 +140,6 @@ class Auth(object):
             logger.debug("We are already authenticated with NASA EDL")
             return self
 
-        if strategy == "interactive":
-            self._interactive(persist)
-        elif strategy == "netrc":
-            self._netrc()
-        elif strategy == "environment":
-            self._environment()
-
         return self
 
     def _set_earthdata_system(self, system: System) -> None:
