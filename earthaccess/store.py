@@ -409,26 +409,6 @@ class Store(object):
             token=creds["sessionToken"],
         )
 
-    @lru_cache
-    def get_fsspec_session(self) -> fsspec.AbstractFileSystem:
-        """Returns a fsspec HTTPS session with bearer tokens that are used by CMR.
-
-        This HTTPS session can be used to download granules if we want to use a direct,
-        lower level API.
-
-        Returns:
-            fsspec HTTPFileSystem (aiohttp client session)
-        """
-        token = self.auth.token["access_token"]
-        client_kwargs = {
-            "headers": {"Authorization": f"Bearer {token}"},
-            # This is important! If we trust the env and send a bearer token,
-            # auth will fail!
-            "trust_env": False,
-        }
-        session = fsspec.filesystem("https", client_kwargs=client_kwargs)
-        return session
-
     def get_requests_session(self) -> requests.Session:
         """Returns a requests HTTPS session with bearer tokens that are used by CMR.
 
@@ -931,48 +911,6 @@ class Store(object):
         else:
             logger.info(f"File {local_filename} already downloaded")
         return path
-
-    def _download_onprem_granules(
-        self,
-        urls: List[str],
-        directory: Path,
-        *,
-        pqdm_kwargs: Optional[Mapping[str, Any]] = None,
-        force: bool = False,
-    ) -> List[Any]:
-        """Downloads a list of URLS into the data directory.
-
-        Parameters:
-            urls: list of granule URLs from an on-prem collection
-            directory: local directory to store the downloaded files
-            pqdm_kwargs: Additional keyword arguments to pass to pqdm, a parallel processing library.
-                See pqdm documentation for available options. Default is to use immediate exception behavior
-                and the number of jobs specified by the `threads` parameter.
-            force: Force redownload. By default, existing files are not overwritten.
-
-        Returns:
-            A list of local filepaths to which the files were downloaded.
-        """
-        if urls is None:
-            raise ValueError("The granules didn't provide a valid GET DATA link")
-        if self.auth is None:
-            raise ValueError(
-                "We need to be logged into NASA EDL in order to download data granules"
-            )
-        directory.mkdir(parents=True, exist_ok=True)
-
-        arguments = [(url, directory, force) for url in urls]
-
-        pqdm_kwargs = {
-            "exception_behaviour": "immediate",
-            "disable": True,
-            **(pqdm_kwargs or {}),
-            # We don't want a user to be able to override the following kwargs,
-            # which is why they appear *after* spreading pqdm_kwargs above.
-            "argument_type": "args",
-        }
-
-        return pqdm(arguments, self._download_file, **pqdm_kwargs)
 
     def _open_urls_https(
         self,
