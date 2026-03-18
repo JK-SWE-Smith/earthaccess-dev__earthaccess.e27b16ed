@@ -758,8 +758,6 @@ class DataGranules(GranuleQuery):
         """Check if a granule record, from CMR, advertises "direct access"."""
         if "RelatedUrls" not in granule["umm"]:
             return False
-
-        direct_def = "GET DATA VIA DIRECT ACCESS"
         for link in granule["umm"]["RelatedUrls"]:
             if "protected" in link["URL"] or link["Type"] == direct_def:
                 return True
