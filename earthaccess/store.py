@@ -905,11 +905,9 @@ class Store(object):
         local_filename = url.split("/")[-1]
         path = directory / Path(local_filename)
         if not path.exists() or force:
-            original_session = self.get_requests_session()
             # This reuses the auth cookie, we make sure we only authenticate N threads instead
             # of one per file, see #913
             self._clone_session_in_local_thread(original_session)
-            session = self.thread_locals.local_thread_session
             with session.get(url, stream=True, allow_redirects=True) as r:
                 if r.status_code in [401, 403]:
                     text = (r.text or "").lower()
