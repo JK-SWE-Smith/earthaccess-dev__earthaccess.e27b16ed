@@ -193,10 +193,6 @@ class Auth(object):
             logger.info("We need to authenticate with EDL first")
             return {}
 
-        auth_url = endpoint or self._get_cloud_auth_url(
-            daac_shortname=daac, provider=provider
-        )
-
         if not auth_url.startswith("https://"):
             # This happens if the cloud provider doesn't list the S3 credentials or the DAAC
             # does not have cloud collections yet
