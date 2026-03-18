@@ -8,10 +8,11 @@ STATIC_FILES = ["iso_bootstrap4.0.0min.css", "styles.css"]
 
 def _load_static_files() -> List[str]:
     """Load styles."""
-    return [
-        importlib_resources.files("earthaccess.css").joinpath(fname).read_text("utf8")
-        for fname in STATIC_FILES
-    ]
+    styles = []
+    for filename in STATIC_FILES:
+        file_content = importlib_resources.files(__package__).joinpath(filename).read_text()
+        styles.append(file_content)
+    return styles
 
 
 def _repr_collection_html() -> str:
