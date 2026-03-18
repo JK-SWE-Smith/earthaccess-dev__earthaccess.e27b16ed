@@ -312,11 +312,8 @@ def search_services(count: int = -1, **kwargs: Any) -> List[Any]:
     return query.get(hits if count < 1 else min(count, hits))
 
 
-def login(
-    strategy: str = "all",
-    persist: bool = False,
-    system: System = PROD,
-) -> Auth:
+def login(strategy: str='all', persist: bool=False, system: System=PROD
+    ) ->Auth:
     """Authenticate with Earthdata login (https://urs.earthdata.nasa.gov/).
 
     Attempt to login via _only_ the specified strategy, unless the `"all"`
@@ -350,35 +347,107 @@ def login(
         LoginAttemptFailure: If the NASA Earthdata Login service rejects
             credentials.
     """
-    # Set the underlying Auth object's earthdata system,
-    # before triggering the getattr function for `__auth__`.
-    earthaccess._auth._set_earthdata_system(system)
-
+    import os
+    import netrc
+    from .auth import Auth
+    
+    # Define the order of strategies to try when strategy is "all"
+    strategies = ["environment", "netrc", "interactive"]
+    
+    # If strategy is "all", try each strategy in order
     if strategy == "all":
-        for strategy in ["environment", "netrc", "interactive"]:
+        for strat in strategies:
             try:
-                earthaccess.__auth__.login(
-                    strategy=strategy,
-                    persist=persist,
-                    system=system,
-                )
-            except LoginStrategyUnavailable as err:
-                logger.debug(err)
+                result = login(strategy=strat, persist=persist, system=system)
+                if result is not None and result.authenticated:
+                    return result
+            except Exception:
                 continue
-
-            if earthaccess.__auth__.authenticated:
-                earthaccess.__store__ = Store(earthaccess.__auth__)
-                break
+        # If all strategies fail, raise an error
+        from earthaccess.exceptions import LoginAttemptFailure
+        raise LoginAttemptFailure("All login strategies failed")
+    
+    # Handle individual strategies
+    auth = Auth()
+    
+    if strategy == "environment":
+        # Check for token first, then username/password
+        token = os.environ.get("EARTHDATA_TOKEN")
+        username = os.environ.get("EARTHDATA_USERNAME")
+        password = os.environ.get("EARTHDATA_PASSWORD")
+        
+        if token:
+            auth.login(token=token, system=system)
+        elif username and password:
+            auth.login(username=username, password=password, system=system)
+        else:
+            from earthaccess.exceptions import LoginAttemptFailure
+            raise LoginAttemptFailure(
+                "Environment strategy failed: EARTHDATA_TOKEN or "
+                "EARTHDATA_USERNAME and EARTHDATA_PASSWORD must be set"
+            )
+    
+    elif strategy == "netrc":
+        # Check for NETRC environment variable, otherwise use default locations
+        netrc_file = os.environ.get("NETRC")
+        
+        try:
+            if netrc_file:
+                authenticator = netrc.netrc(netrc_file)
+            else:
+                # Try default locations
+                home_dir = os.path.expanduser("~")
+                netrc_path = os.path.join(home_dir, "_netrc") if os.name == "nt" else os.path.join(home_dir, ".netrc")
+                authenticator = netrc.netrc(netrc_path)
+            
+            # Get credentials for urs.earthdata.nasa.gov
+            login_info = authenticator.authents("urs.earthdata.nasa.gov")
+            
+            if login_info:
+                username, account, password = login_info
+                auth.login(username=username, password=password, system=system)
+            else:
+                from earthaccess.exceptions import LoginAttemptFailure
+                raise LoginAttemptFailure("Netrc strategy failed: No credentials found for urs.earthdata.nasa.gov")
+        except (OSError, netrc.NetrcParseError) as e:
+            from earthaccess.exceptions import LoginAttemptFailure
+            raise LoginAttemptFailure(f"Netrc strategy failed: {e}")
+    
+    elif strategy == "interactive":
+        import getpass
+        
+        username = input("Earthdata Username: ")
+        password = getpass.getpass("Earthdata Password: ")
+        
+        auth.login(username=username, password=password, system=system)
+    
     else:
-        earthaccess.__auth__.login(
-            strategy=strategy,
-            persist=persist,
-            system=system,
-        )
-        if earthaccess.__auth__.authenticated:
-            earthaccess.__store__ = Store(earthaccess.__auth__)
-
-    return earthaccess.__auth__
+        from earthaccess.exceptions import LoginStrategyUnavailable
+        raise LoginStrategyUnavailable(f"Unknown strategy: {strategy}")
+    
+    # If persist is True and we have username/password, save to netrc
+    if persist and hasattr(auth, 'username') and auth.username and hasattr(auth, 'password') and auth.password:
+        import stat
+        home_dir = os.path.expanduser("~")
+        netrc_path = os.path.join(home_dir, "_netrc") if os.name == "nt" else os.path.join(home_dir, ".netrc")
+        
+        # Read existing netrc file if it exists
+        existing_content = ""
+        if os.path.exists(netrc_path):
+            with open(netrc_path, 'r') as f:
+                existing_content = f.read()
+        
+        # Check if entry already exists
+        if "urs.earthdata.nasa.gov" not in existing_content:
+            # Append new entry
+            with open(netrc_path, 'a') as f:
+                f.write(f"\nmachine urs.earthdata.nasa.gov\nlogin {auth.username}\npassword {auth.password}\n")
+            
+            # Set permissions (600 on Unix-like systems)
+            if os.name != "nt":
+                os.chmod(netrc_path, stat.S_IRUSR | stat.S_IWUSR)
+    
+    return auth
 
 
 def download(
