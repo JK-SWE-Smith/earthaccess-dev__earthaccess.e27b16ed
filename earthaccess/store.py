@@ -125,31 +125,65 @@ def _optimal_fsspec_block_size(file_size: int) -> int:
     return block_size
 
 
-def _open_files(
-    url_mapping: Mapping[str, Union[DataGranule, None]],
-    fs: fsspec.AbstractFileSystem,
-    *,
-    pqdm_kwargs: Optional[Mapping[str, Any]] = None,
-    open_kwargs: Optional[Dict[str, Any]] = None,
-) -> List[fsspec.spec.AbstractBufferedFile]:
-    def multi_thread_open(data: tuple[str, Optional[DataGranule]]) -> EarthAccessFile:
-        url, granule = data
-        f_size = fs.info(url)["size"]
-        default_cache_type = "background"  # block cache with background fetching
-        default_block_size = _optimal_fsspec_block_size(f_size)
-
-        open_kw = (open_kwargs or fsspec.config.conf or {}).copy()
-
-        open_kw.setdefault("cache_type", default_cache_type)
-        open_kw.setdefault("block_size", default_block_size)
-
-        f = fs.open(url, **open_kw)
-        return EarthAccessFile(f, granule)  # type: ignore
-
-    # this {#n_jobs} is for the unittests as this method is not public and pqdm will have values at this point
-    return pqdm(
-        url_mapping.items(), multi_thread_open, **(pqdm_kwargs or {"n_jobs": 8})
-    )
+def _open_files(url_mapping: Mapping[str, Union[DataGranule, None]], fs:
+    fsspec.AbstractFileSystem, *, pqdm_kwargs: Optional[Mapping[str, Any]]=
+    None, open_kwargs: Optional[Dict[str, Any]]=None) ->List[fsspec.spec.
+    AbstractBufferedFile]:
+    """Open files from URLs using the provided filesystem.
+    
+    Parameters:
+        url_mapping: A mapping from URLs to DataGranule objects (or None for URL-only inputs).
+        fs: The fsspec filesystem to use for opening files.
+        pqdm_kwargs: Additional keyword arguments to pass to pqdm for parallel processing.
+        open_kwargs: Additional keyword arguments to pass to fsspec.open, such as 
+            cache_type and block_size. Defaults to using blockcache with a block size 
+            determined by the file size (4 to 16MB).
+    
+    Returns:
+        A list of file-like objects.
+    """
+    if open_kwargs is None:
+        open_kwargs = {}
+    
+    # If block_size is not provided, we need to determine it from file size
+    if "block_size" not in open_kwargs:
+        # We'll need to get file sizes first to determine optimal block size
+        # This is a two-step process: first get info, then open with appropriate block_size
+        def _get_file_info(url: str) -> Tuple[str, Dict[str, Any], Union[DataGranule, None]]:
+            info = fs.info(url)
+            return url, info, url_mapping.get(url)
+        
+        # Get file info in parallel
+        info_results = pqdm(list(url_mapping.keys()), _get_file_info, **(pqdm_kwargs or {}))
+        
+        def _open_file(args: Tuple[str, Dict[str, Any], Union[DataGranule, None]]) -> fsspec.spec.AbstractBufferedFile:
+            url, info, granule = args
+            block_size = _optimal_fsspec_block_size(info.get("size", 0))
+            kwargs = {
+                "block_size": block_size,
+                "cache_type": "blockcache",
+                **open_kwargs,
+            }
+            f = fs.open(url, **kwargs)
+            if granule is not None:
+                return EarthAccessFile(f, granule)
+            return f
+        
+        return pqdm(info_results, _open_file, **(pqdm_kwargs or {}))
+    else:
+        # block_size is already provided, just open files directly
+        def _open_file_direct(url: str) -> fsspec.spec.AbstractBufferedFile:
+            granule = url_mapping.get(url)
+            kwargs = {
+                "cache_type": "blockcache",
+                **open_kwargs,
+            }
+            f = fs.open(url, **kwargs)
+            if granule is not None:
+                return EarthAccessFile(f, granule)
+            return f
+        
+        return pqdm(list(url_mapping.keys()), _open_file_direct, **(pqdm_kwargs or {}))
 
 
 def make_instance(
