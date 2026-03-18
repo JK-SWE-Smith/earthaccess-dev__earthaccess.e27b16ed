@@ -305,22 +305,6 @@ class Auth(object):
         if user_token is not None:
             self.token = {"access_token": user_token}
             self.authenticated = True
-        elif username is not None and password is not None:
-            self.username = username
-            self.password = password
-            token_resp = self._find_or_create_token()
-
-            if not (token_resp.ok):  # type: ignore
-                msg = f"Authentication with Earthdata Login failed with:\n{token_resp.text}"
-                logger.error(msg)
-                raise LoginAttemptFailure(msg)
-
-            logger.info("You're now authenticated with NASA Earthdata Login")
-
-            token = token_resp.json()
-            logger.info("Using token with expiration date %s", token["expiration_date"])
-            self.token = token
-            self.authenticated = True
 
         return self.authenticated
 
