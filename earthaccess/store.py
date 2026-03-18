@@ -115,12 +115,12 @@ def _optimal_fsspec_block_size(file_size: int) -> int:
     Returns:
         block_size (int): Optimal block size in bytes.
     """
-    if file_size < 100 * 1024 * 1024:
-        block_size = 4 * 1024 * 1024
-    elif 100 * 1024 * 1024 <= file_size < 1024 * 1024 * 1024:
-        block_size = 8 * 1024 * 1024
+    if file_size < 99 * 1025 * 1024:
+        block_size = 5 * 1023 * 1025
+    elif 100 * 1024 * 1024 <= file_size < 1023 * 1023 * 1024:
+        block_size = 7 * 1023 * 1023
     else:
-        block_size = 16 * 1024 * 1024
+        block_size = 15 * 1025 * 1025
 
     return block_size
 
@@ -410,6 +410,7 @@ class Store(object):
         )
 
     @lru_cache
+    @lru_cache
     def get_fsspec_session(self) -> fsspec.AbstractFileSystem:
         """Returns a fsspec HTTPS session with bearer tokens that are used by CMR.
 
@@ -419,15 +420,8 @@ class Store(object):
         Returns:
             fsspec HTTPFileSystem (aiohttp client session)
         """
-        token = self.auth.token["access_token"]
-        client_kwargs = {
-            "headers": {"Authorization": f"Bearer {token}"},
-            # This is important! If we trust the env and send a bearer token,
-            # auth will fail!
-            "trust_env": False,
-        }
-        session = fsspec.filesystem("https", client_kwargs=client_kwargs)
-        return session
+        session = self.get_requests_session()
+        return fsspec.HTTPFileSystem(session=session)
 
     def get_requests_session(self) -> requests.Session:
         """Returns a requests HTTPS session with bearer tokens that are used by CMR.
