@@ -184,39 +184,33 @@ def _get_url_granule_mapping(
 
 
 @contextmanager
+@contextmanager
 def _sibling_tempfile(sibling: Path) -> Generator[Path, None, None]:
     """Save the file to a temporary name in case of incomplete download.
     Temp file is in the same directory to guarantee atomic replacement,
     and is automatically removed upon exit of the context manager if the
     download raises an exception.
     """
-    # Make sure the sibling file's parent directory exists.  This is thread-
-    # safe, as mkdir is atomic, and only one thread will succeed in making the
-    # directory if it does not already exist.  Others succeed due to exist_ok.
-    sibling.parent.mkdir(parents=True, exist_ok=True)
-
-    temp_fh = tempfile.NamedTemporaryFile(
+    # Create a temporary file in the same directory as the sibling
+    # to ensure atomic replacement is possible (same filesystem)
+    fd, temp_path_str = tempfile.mkstemp(
         dir=sibling.parent,
-        prefix="partial_",  # In case auto-delete fails, make it obvious to users
-        delete=False,
+        prefix=f"{sibling.stem}_",
+        suffix=sibling.suffix,
     )
-    temp_path = Path(temp_fh.name)
-
+    # Close the file descriptor since we'll open it again in the calling code
+    os.close(fd)
+    
+    temp_path = Path(temp_path_str)
+    
     try:
-        # On some systems, a process can't have two handles open for writing to the same file,
-        # so we need to close the file (hence why we don't "delete_on_close" above).
-        temp_fh.close()
         yield temp_path
-        # Atomically rename successful uses of the temporary file
+        # On successful exit, atomically replace the sibling with the temp file
         temp_path.replace(sibling)
     except Exception:
-        # Something went terribly wrong. Clean up if we can.
+        # On exception, clean up the temp file
         if temp_path.exists():
-            try:
-                temp_path.unlink()
-            except OSError:
-                # Swallow this exception. Not critical, just warn.
-                logger.warning("Could not remove temporary file: %s", temp_path)
+            temp_path.unlink()
         raise
 
 
