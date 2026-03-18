@@ -263,8 +263,6 @@ def get_granule_credentials_endpoint_and_region(
             Region for the data. Defaults to us-west-2. If the credentials endpoint is retrieved from the UMM-C record for the collection, the Region information is also used from UMM-C.
 
     """
-    credentials_endpoint = granule.get_s3_credentials_endpoint()
-    region = "us-west-2"
 
     if credentials_endpoint is None:
         collection_results = earthaccess.search_datasets(
