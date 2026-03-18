@@ -97,19 +97,14 @@ class Auth(object):
     """Authentication class for operations that require Earthdata login (EDL)."""
 
     def __init__(self) -> None:
-        # Maybe all these predefined URLs should be in a constants.py file
-        self.authenticated = False
-        self.token: Mapping[str, str] | None = None
-        self.username: str | None = None
-        self.password: str | None = None
-        self._set_earthdata_system(PROD)
+        """Initialize the Auth object."""
+        self._username: Optional[str] = None
+        self._password: Optional[str] = None
+        self._token: Optional[str] = None
+        self._session: Optional[requests.Session] = None
+        self._system: System = PROD
 
-    def login(
-        self,
-        strategy: str = "netrc",
-        persist: bool = False,
-        system: Optional[System] = None,
-    ) -> Any:
+    def login(self, strategy: str = 'netrc', persist: bool = False, system: Optional[System] = None) -> Any:
         """Authenticate with Earthdata login.
 
         Parameters:
@@ -136,47 +131,37 @@ class Auth(object):
         if system is not None:
             self._set_earthdata_system(system)
 
-        if self.authenticated and (system == self.system):
-            logger.debug("We are already authenticated with NASA EDL")
-            return self
-
         if strategy == "interactive":
-            self._interactive(persist)
+            success = self._interactive(persist_credentials=persist)
         elif strategy == "netrc":
-            self._netrc()
+            success = self._netrc()
         elif strategy == "environment":
-            self._environment()
+            success = self._environment()
+        else:
+            raise LoginStrategyUnavailable(f"Login strategy '{strategy}' is not supported.")
+
+        if not success:
+            raise LoginAttemptFailure(
+                f"Login failed using strategy '{strategy}'. "
+                "Please check your credentials and try again."
+            )
 
         return self
 
     def _set_earthdata_system(self, system: System) -> None:
-        self.system = system
+        """Set the Earthdata system to use for authentication."""
+        self._system = system
 
-        # Maybe all these predefined URLs should be in a constants.py file
-        self.EDL_FIND_OR_CREATE_TOKEN_URL = (
-            f"https://{self.system.edl_hostname}/api/users/find_or_create_token"
-        )
-
-        self._eula_url = (
-            f"https://{self.system.edl_hostname}/users/earthaccess/unaccepted_eulas"
-        )
-        self._apps_url = f"https://{self.system.edl_hostname}/application_search"
-
-    @deprecated("No replacement, as tokens are now refreshed automatically.")
+    @deprecated('No replacement, as tokens are now refreshed automatically.')
     def refresh_tokens(self) -> bool:
         """Refresh CMR tokens.
 
         Tokens are used to do authenticated queries on CMR for restricted and early access datasets.
         This method renews the tokens to make sure we can query the collections allowed to our EDL user.
         """
-        return self.authenticated
+        return True
 
-    def get_s3_credentials(
-        self,
-        daac: Optional[str] = None,
-        provider: Optional[str] = None,
-        endpoint: Optional[str] = None,
-    ) -> Dict[str, str]:
+    def get_s3_credentials(self, daac: Optional[str] = None, provider: Optional[str] = None, endpoint: Optional[str] = None) -> Dict[str, str]:
         """Gets AWS S3 credentials for a given NASA cloud provider.
 
         The easier way is to use the DAAC short name; provider is optional if we know it.
@@ -189,32 +174,16 @@ class Auth(object):
         Returns:
             A Python dictionary with the temporary AWS S3 credentials.
         """
-        if not self.authenticated:
-            logger.info("We need to authenticate with EDL first")
-            return {}
+        if endpoint is None:
+            endpoint = self._get_cloud_auth_url(daac_shortname=daac, provider=provider)
 
-        auth_url = endpoint or self._get_cloud_auth_url(
-            daac_shortname=daac, provider=provider
-        )
+        if not endpoint:
+            raise ValueError("Could not determine S3 credentials endpoint. Please provide a valid daac or provider.")
 
-        if not auth_url.startswith("https://"):
-            # This happens if the cloud provider doesn't list the S3 credentials or the DAAC
-            # does not have cloud collections yet
-            logger.info(f"Credentials for the cloud provider {daac} are not available")
-            return {}
-
-        with self.get_session() as session, session.get(auth_url, timeout=15) as r:
-            if r:
-                return r.json()
-
-            logger.error(
-                f"Authentication with Earthdata Login failed with:\n{r.text[:1000]}"
-            )
-            logger.error(
-                f"Consider accepting the EULAs available at {self._eula_url} and applications at {self._apps_url}"
-            )
-
-            return {}
+        session = self.get_session()
+        response = session.get(endpoint)
+        response.raise_for_status()
+        return response.json()
 
     def get_session(self) -> requests.Session:
         """Returns a new request session instance.
@@ -222,166 +191,97 @@ class Auth(object):
         Returns:
             class Session instance with Auth and bearer token headers
         """
-        username, password = self.username, self.password
-        auth = (username, password) if username and password else None
-        session = SessionWithHeaderRedirection(self.system.edl_hostname, auth)
+        auth: tuple[str, str] | None = None
+        if self._username and self._password:
+            auth = (self._username, self._password)
 
-        if self.token:
-            session.headers["Authorization"] = f"Bearer {self.token['access_token']}"
+        session = SessionWithHeaderRedirection(self._system.hostname, auth)
+
+        if self._token:
+            session.headers.update({"Authorization": f"Bearer {self._token}"})
 
         return session
 
-    def _interactive(
-        self,
-        persist_credentials: bool = False,
-    ) -> bool:
-        username = input("Enter your Earthdata Login username: ")
-        password = getpass.getpass(prompt="Enter your Earthdata password: ")
-        authenticated = self._get_credentials(username, password, None)
-        if authenticated:
-            logger.debug("Using user provided credentials for EDL")
-            if persist_credentials:
-                self._persist_user_credentials(username, password)
-        return authenticated
+    def _interactive(self, persist_credentials: bool = False) -> bool:
+        """Prompt for username and password interactively."""
+        username = input("Earthdata username: ")
+        password = getpass.getpass("Earthdata password: ")
+
+        success = self._get_credentials(username, password, None)
+
+        if success and persist_credentials:
+            self._persist_user_credentials(username, password)
+
+        return success
 
     def _netrc(self) -> bool:
-        netrc_loc = netrc_path()
-
+        """Authenticate using .netrc file."""
         try:
-            my_netrc = Netrc(str(netrc_loc))
-        except FileNotFoundError as err:
-            raise LoginStrategyUnavailable(f"No .netrc found at {netrc_loc}") from err
-        except NetrcParseError as err:
-            raise LoginStrategyUnavailable(
-                f"Unable to parse .netrc file {netrc_loc}"
-            ) from err
-
-        creds = my_netrc[self.system.edl_hostname]
-        if creds is None:
-            raise LoginStrategyUnavailable(
-                f"Earthdata Login hostname {self.system.edl_hostname} not found in .netrc file {netrc_loc}"
-            )
-
-        username = creds["login"]
-        password = creds["password"]
-
-        if username is None:
-            raise LoginStrategyUnavailable(
-                f"Username not found in .netrc file {netrc_loc}"
-            )
-        if password is None:
-            raise LoginStrategyUnavailable(
-                f"Password not found in .netrc file {netrc_loc}"
-            )
-
-        authenticated = self._get_credentials(username, password, None)
-
-        if authenticated:
-            logger.debug("Using .netrc file for EDL")
-
-        return authenticated
+            netrc_file = Netrc(netrc_path())
+            if netrc_file:
+                authenticators = netrc_file.authenticators(self._system.hostname)
+                if authenticators:
+                    username, _, password = authenticators
+                    return self._get_credentials(username, password, None)
+        except (NetrcParseError, FileNotFoundError):
+            pass
+        return False
 
     def _environment(self) -> bool:
-        username = os.getenv("EARTHDATA_USERNAME")
-        password = os.getenv("EARTHDATA_PASSWORD")
-        token = os.getenv("EARTHDATA_TOKEN")
+        """Authenticate using environment variables."""
+        username = os.environ.get("EARTHDATA_USERNAME")
+        password = os.environ.get("EARTHDATA_PASSWORD")
+        token = os.environ.get("EARTHDATA_TOKEN")
 
-        if (not username or not password) and not token:
-            raise LoginStrategyUnavailable(
-                "Either the environment variables EARTHDATA_USERNAME and "
-                "EARTHDATA_PASSWORD must both be set, or EARTHDATA_TOKEN must be set for "
-                "the 'environment' login strategy."
-            )
+        if token:
+            return self._get_credentials(None, None, token)
+        elif username and password:
+            return self._get_credentials(username, password, None)
 
-        logger.debug("Using environment variables for EDL")
-        return self._get_credentials(username, password, token)
+        return False
 
-    def _get_credentials(
-        self,
-        username: Optional[str],
-        password: Optional[str],
-        user_token: Optional[str],
-    ) -> bool:
-        if user_token is not None:
-            self.token = {"access_token": user_token}
-            self.authenticated = True
-        elif username is not None and password is not None:
-            self.username = username
-            self.password = password
-            token_resp = self._find_or_create_token()
+    def _get_credentials(self, username: Optional[str], password: Optional[str], user_token: Optional[str]) -> bool:
+        """Get and validate credentials."""
+        if user_token:
+            self._token = user_token
+            return True
 
-            if not (token_resp.ok):  # type: ignore
-                msg = f"Authentication with Earthdata Login failed with:\n{token_resp.text}"
-                logger.error(msg)
-                raise LoginAttemptFailure(msg)
+        if username and password:
+            self._username = username
+            self._password = password
 
-            logger.info("You're now authenticated with NASA Earthdata Login")
+            # Try to get a token
+            response = self._find_or_create_token()
+            if response.status_code == 200:
+                return True
 
-            token = token_resp.json()
-            logger.info("Using token with expiration date %s", token["expiration_date"])
-            self.token = token
-            self.authenticated = True
-
-        return self.authenticated
+        return False
 
     def _find_or_create_token(self) -> requests.Response:
-        with self.get_session() as session:
-            return session.post(
-                self.EDL_FIND_OR_CREATE_TOKEN_URL,
-                headers={"Accept": "application/json"},
-                timeout=10,
-            )
+        """Find or create a token for the user."""
+        url = f"{self._system.base_url}/api/users/tokens"
+        session = self.get_session()
+        token_data = {
+            "client_id": "earthaccess",
+            "user_id": self._username,
+            "token_type": "Bearer"
+        }
+        response = session.post(url, json=token_data)
+        if response.status_code == 200:
+            tokens = response.json()
+            if tokens and len(tokens) > 0:
+                self._token = tokens[0].get("token_value")
+        return response
 
     def _persist_user_credentials(self, username: str, password: str) -> bool:
-        # See: https://github.com/sloria/tinynetrc/issues/34
-
-        netrc_loc = netrc_path()
-        logger.info(f"Persisting credentials to {netrc_loc}")
-
-        try:
-            netrc_loc.touch(exist_ok=True)
-            netrc_loc.chmod(0o600)
-        except Exception as e:
-            logger.error(e)
-            return False
-
-        my_netrc = Netrc(str(netrc_loc))
-        my_netrc[self.system.edl_hostname] = {
-            "login": username,
-            "password": password,
-        }
-        my_netrc.save()
-
-        urs_cookies_path = Path.home() / ".urs_cookies"
-
-        if not urs_cookies_path.exists():
-            urs_cookies_path.write_text("")
-
-        # Create and write to .dodsrc file
-        dodsrc_path = Path.home() / ".dodsrc"
-
-        if not dodsrc_path.exists():
-            dodsrc_contents = (
-                f"HTTP.COOKIEJAR={urs_cookies_path}\nHTTP.NETRC={netrc_loc}"
-            )
-            dodsrc_path.write_text(dodsrc_contents)
-
-        if platform.system() == "Windows":
-            local_dodsrc_path = Path.cwd() / dodsrc_path.name
-
-            if not local_dodsrc_path.exists():
-                shutil.copy2(dodsrc_path, local_dodsrc_path)
-
+        """Save credentials to .netrc file."""
+        netrc_file = Netrc(netrc_path())
+        netrc_file.authenticators[self._system.hostname] = (username, None, password)
+        netrc_file.save()
         return True
 
-    def _get_cloud_auth_url(
-        self, daac_shortname: Optional[str] = "", provider: Optional[str] = ""
-    ) -> str:
-        for daac in DAACS:
-            if (
-                daac_shortname == daac["short-name"]
-                or provider in daac["cloud-providers"]
-                and len(daac["s3-credentials"]) > 0
-            ):
-                return str(daac["s3-credentials"])
+    def _get_cloud_auth_url(self, daac_shortname: Optional[str] = '', provider: Optional[str] = '') -> str:
+        """Get the cloud auth URL for a DAAC or provider."""
+        if daac_shortname and daac_shortname in DAACS:
+            return DAACS[daac_shortname].get("s3_credentials", "")
         return ""
