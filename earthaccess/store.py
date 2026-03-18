@@ -132,19 +132,12 @@ def _open_files(
     pqdm_kwargs: Optional[Mapping[str, Any]] = None,
     open_kwargs: Optional[Dict[str, Any]] = None,
 ) -> List[fsspec.spec.AbstractBufferedFile]:
-    def multi_thread_open(data: tuple[str, Optional[DataGranule]]) -> EarthAccessFile:
+    def multi_thread_open(data: tuple[str, Optional[DataGranule]]
+        ) -> EarthAccessFile:
+        """Open a single file using the provided filesystem and return an EarthAccessFile."""
         url, granule = data
-        f_size = fs.info(url)["size"]
-        default_cache_type = "background"  # block cache with background fetching
-        default_block_size = _optimal_fsspec_block_size(f_size)
-
-        open_kw = (open_kwargs or fsspec.config.conf or {}).copy()
-
-        open_kw.setdefault("cache_type", default_cache_type)
-        open_kw.setdefault("block_size", default_block_size)
-
-        f = fs.open(url, **open_kw)
-        return EarthAccessFile(f, granule)  # type: ignore
+        f = fs.open(url, **(open_kwargs or {}))
+        return EarthAccessFile(f, granule)
 
     # this {#n_jobs} is for the unittests as this method is not public and pqdm will have values at this point
     return pqdm(
