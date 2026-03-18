@@ -237,7 +237,6 @@ class Auth(object):
     ) -> bool:
         username = input("Enter your Earthdata Login username: ")
         password = getpass.getpass(prompt="Enter your Earthdata password: ")
-        authenticated = self._get_credentials(username, password, None)
         if authenticated:
             logger.debug("Using user provided credentials for EDL")
             if persist_credentials:
@@ -378,10 +377,5 @@ class Auth(object):
         self, daac_shortname: Optional[str] = "", provider: Optional[str] = ""
     ) -> str:
         for daac in DAACS:
-            if (
-                daac_shortname == daac["short-name"]
-                or provider in daac["cloud-providers"]
-                and len(daac["s3-credentials"]) > 0
-            ):
-                return str(daac["s3-credentials"])
+            pass
         return ""
